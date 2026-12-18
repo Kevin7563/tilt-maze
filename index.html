@@ -72,13 +72,13 @@ input[type=text]{flex:1;padding:11px;border-radius:10px;border:2px solid #3a4166
   <button id="calBtn" class="secondary">傾斜校正</button>
   <button id="resetBtn" class="secondary">重玩本關</button>
 </div>
-<div id="ver">v20261219a · 陷阱門改版：陷阱都在必經主線上 · 進度與排行榜存在你的手機</div>
+<div id="ver">v20261219b · 雙排交叉方塊／跳躍地板／無邊界改版 · 進度與排行榜存在你的手機</div>
 
 <!-- 選關 -->
 <div class="overlay show" id="menuOv">
   <h2>傾斜迷宮滾球</h2>
   <div class="sub">傾斜手機控制金屬鐵球滾到出口。過關解鎖下一關，進度、星級與排行榜都存在你的手機裡。<br>
-  1–10 洞門教學 · 11–20 洞門挑戰 · 21–30 方塊門 · 31–40 缺口彎 · 41–50 連續陷阱門<br>⚠ 改版：陷阱門都在必經主線上，不經過陷阱到不了出口（星級與進度保留，關卡內容已更新）</div>
+  1–10 洞門教學 · 11–20 洞門＋跳躍地板 · 21–30 雙排交叉方塊 · 31–40 無邊界＋缺口彎 · 41–50 連續陷阱門<br>⚠ 改版：陷阱門都在必經主線上；新增雙排換道、跳躍地板、無邊界路段（星級與進度保留，關卡內容已更新）</div>
   <div class="sect" id="menuSects"></div>
   <div class="wide">
     <button id="boardBtn" class="secondary">🏆 排行榜</button>
@@ -111,8 +111,9 @@ input[type=text]{flex:1;padding:11px;border-radius:10px;border:2px solid #3a4166
     🎯 <b>目標</b>：滾到金色發光出口。姿勢不順按「傾斜校正」，以目前握法當水平。<br>
     🕳 <b>陷阱洞</b>（11 關起）：洞口有吸力，慢速靠近會被拉向洞心掉落重生 +3 秒；<b>要高速才能沖過</b>（一般滾速不夠，靠加速地板或長直線全力傾斜），貼邊繞也要反向控制抵抗吸力。<br>
     ⚡ <b>加速地板</b>（11 關起）：青色箭頭地板，碰到沿箭頭方向爆沖，可利用沖過地洞或特殊地形。<br>
-    🚧 <b>移動方塊</b>（21 關起）：來回移動的鐵塊，碰到會被反彈；方塊到巡邏端點會停頓一下，抓準時機或躲進旁邊的凹口讓它先過。<br>
-    🧱 <b>無牆路段</b>（31 關起）：邊緣有缺口，滾出場外同樣重生扣分，小心過彎！<br>
+    🌀 <b>跳躍地板</b>（14 關起）：紫色彈簧地板，踩到沿箭頭彈跳飛越陷阱洞。速度越快跳越遠，衝太快會跳過頭撞牆、進洞甚至彈出場外；中速踩最穩。<br>
+    🚧 <b>移動方塊／雙排交叉</b>（21 關起）：鐵塊碰到會反彈。雙排通道有兩個方塊在兩排相向交叉巡邏，在它們交會後的夾縫中換排通過；方塊到端點會停頓，抓時機。<br>
+    🧱 <b>無邊界路段</b>（31 關起）：主線沿場邊走、外側沒有牆（紅色虛線警示），繞過洞口時小心別滾出場外；缺口彎同樣減速貼內側。<br>
     ⭐ <b>計分</b>：基礎分 + 關卡加成 − 時間 − 掉落×150 − 碰撞×5；越快、越少失誤星級越高（最高 3 星）。<br>
     🔓 過關解鎖下一關，可回頭重玩刷星級與最佳分數。
   </div>
@@ -157,17 +158,17 @@ function gatePlan(n){
   if(n<=8)return["hole","hole","hole"];
   if(n<=10)return["hole","hole","combo"];
   if(n<=13)return["hole","hole","hole"];
-  if(n<=16)return["hole","combo","hole"];
-  if(n<=20)return["hole","hole","combo","hole"];
-  if(n<=23)return["mover","hole","mover"];
-  if(n<=26)return["mover","combo","mover"];
-  if(n<=30)return["hole","mover","combo","mover"];
-  if(n<=33)return["gap","hole","mover"];
-  if(n<=36)return["gap","combo","gap","mover"];
-  if(n<=40)return["mover","gapboost","hole","gap"];
-  if(n<=43)return["hole","mover","gap","combo"];
-  if(n<=46)return["mover","combo","gapboost","mover","hole"];
-  return["combo","mover","gap","combo","mover"];
+  if(n<=16)return["hole","jump","hole"];
+  if(n<=20)return["jump","combo","jump","hole"];
+  if(n<=23)return["cross","jump","mover"];
+  if(n<=26)return["cross","hole","jump"];
+  if(n<=30)return["hole","cross","combo","cross"];
+  if(n<=33)return["edge","jump","cross"];
+  if(n<=36)return["gap","edge","jump","mover"];
+  if(n<=40)return["cross","edge","combo","jump"];
+  if(n<=43)return["cross","jump","edge","combo"];
+  if(n<=46)return["mover","cross","jump","edge","cross"];
+  return["cross","combo","edge","jump","cross"];
 }
 function levelSpec(n){
   const t=(n-1)/49;
@@ -178,7 +179,7 @@ function levelSpec(n){
 }
 function genLevel(n){
   const sp=levelSpec(n),C=sp.cols,R=sp.rows;
-  for(let attempt=0;attempt<400;attempt++){
+  for(let attempt=0;attempt<900;attempt++){
     const rnd=mulberry(7000+n*7919+attempt*100003);
     const g=Array.from({length:R},()=>Array(C).fill("#"));
     const stack=[[1,1]];g[1][1]=".";
@@ -202,7 +203,7 @@ function genLevel(n){
           return path;}
         for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){
           const nx=cur.x+dx,ny=cur.y+dy,k=nx+","+ny;
-          if(blocked&&nx===blocked.x&&ny===blocked.y)continue;
+          if(blocked&&(Array.isArray(blocked)?blocked.some(b=>nx===b.x&&ny===b.y):nx===blocked.x&&ny===blocked.y))continue;
           if(passable(nx,ny)&&!seen.has(k)){seen.add(k);prev.set(k,cur);q.push({x:nx,y:ny});}}}
       return null;
     }
@@ -215,7 +216,7 @@ function genLevel(n){
       for(let i=a+1;i<=b;i++){const dd=dirAt(i);if(dd.dx!==d.dx||dd.dy!==d.dy)return null;}
       return d;};
     // ---- 候選陷阱門 ----
-    const cand={hole:[],combo:[],mover:[],gap:[],gapboost:[]};
+    const cand={hole:[],combo:[],mover:[],gap:[],gapboost:[],cross:[],jump:[],edge:[]};
     for(let i=5;i<path.length-4;i++){
       const p=path[i];
       // 洞門/組合門：i-3..i+2 直線，boost 在 i-2，洞在 i，落點 i+1,i+2
@@ -254,6 +255,45 @@ function genLevel(n){
             a:{x:good[0][0],y:good[0][1]},b:{x:p.x,y:p.y},
             cells:[i-1,i,i+1]});
       }
+      // 跳躍門：直線 i-2..i+2，跳躍地板在 i-1，洞在 i，落點 i+1（中速跳距約2格）
+      if(d){
+        cand.jump.push({type:"jump",i,x:p.x,y:p.y,dx:d.dx,dy:d.dy,
+          pad:{x:path[i-1].x,y:path[i-1].y,dx:d.dx,dy:d.dy},
+          cells:[i-2,i-1,i,i+1,i+2]});
+      }
+      // 雙排交叉門：主線直線 i-2..i+2，平行挖一排副道，兩方塊在兩排相向交叉巡邏
+      const d5=straight(i-2,i+2);
+      if(d5){
+        const px=d5.dy,py=d5.dx;
+        for(const sgn of [1,-1]){
+          const lane=[];
+          let ok=true;
+          for(let k=i-3;k<=i+3;k++){
+            const lx=path[k].x+px*sgn,ly=path[k].y+py*sgn;
+            if(lx<1||ly<1||lx>=C-1||ly>=R-1||(g[ly][lx]!=="#"&&g[ly][lx]!==".")){ok=false;break;}
+            lane.push({x:lx,y:ly});
+          }
+          if(!ok)continue;
+          if(ok)cand.cross.push({type:"cross",i,x:p.x,y:p.y,dx:d5.dx,dy:d5.dy,lane,
+            cells:[i-3,i-2,i-1,i,i+1,i+2,i+3]});
+        }
+      }
+      // 無邊界門：主線直線貼邊 i-1..i+1，洞擋主線，外側邊框整段打開成無邊界副道繞洞
+      const d3=straight(i-2,i+2);
+      if(d3){
+        const px=d3.dy,py=d3.dx;
+        for(const sgn of [1,-1]){
+          const strip=[];let ok=true;
+          for(let k=i-2;k<=i+2;k++){
+            const sx=path[k].x+px*sgn,sy=path[k].y+py*sgn;
+            if(!(sx===0||sy===0||sx===C-1||sy===R-1)||g[sy][sx]!=="#"){ok=false;break;}
+            strip.push({x:sx,y:sy});
+          }
+          if(!ok)continue;
+          if(ok)cand.edge.push({type:"edge",i,x:p.x,y:p.y,dx:d3.dx,dy:d3.dy,strip,
+            cells:[i-2,i-1,i,i+1,i+2]});
+        }
+      }
       // 缺口彎：轉彎格貼邊，入彎方向外側是邊框牆
       if(din.dx!==dout.dx||din.dy!==dout.dy){
         const gx=p.x+din.dx,gy=p.y+din.dy;
@@ -283,7 +323,7 @@ function genLevel(n){
     for(let k=0;k<plan.length;k++){
       const type=plan[k],target=path.length*(k+1)/(plan.length+1);
       const pool=(cand[type]||[]).filter(c=>
-        usedIdx.every(u=>Math.abs(u-c.i)>=5)&&
+        usedIdx.every(u=>Math.abs(u-c.i)>=4)&&
         c.cells.every(ci=>!usedCells.has(ci)));
       if(!pool.length){failed=true;break;}
       pool.sort((a,b)=>Math.abs(a.i-target)-Math.abs(b.i-target)+(rnd()-0.5)*4);
@@ -294,7 +334,7 @@ function genLevel(n){
     if(failed)continue;
     gates.sort((a,b)=>a.i-b.i);
     // ---- 落實陷阱門 ----
-    const holes=[],gaps=[],movers=[],boosts=[];
+    const holes=[],gaps=[],movers=[],boosts=[],jumps=[];
     for(const gt of gates){
       if(gt.type==="hole"||gt.type==="combo"){
         g[gt.y][gt.x]="H";holes.push({x:gt.x,y:gt.y,gate:true});
@@ -306,6 +346,20 @@ function genLevel(n){
         const dwell=n<=30?0.75:n<=40?0.6:0.45;
         movers.push({x1:gt.a.x+.5,y1:gt.a.y+.5,x2:gt.b.x+.5,y2:gt.b.y+.5,
                      speed,dwell,phase:rnd(),gate:true,gx:gt.x,gy:gt.y});
+      }else if(gt.type==="jump"){
+        g[gt.y][gt.x]="H";holes.push({x:gt.x,y:gt.y,gate:true});
+        g[gt.pad.y][gt.pad.x]="J";
+        jumps.push({x:gt.pad.x,y:gt.pad.y,dx:gt.pad.dx,dy:gt.pad.dy,gate:true});
+      }else if(gt.type==="cross"){
+        for(const q of gt.lane)g[q.y][q.x]="L";
+        const speed=(n<=30?0.85+rnd()*0.15:n<=40?1.0+rnd()*0.15:1.15+rnd()*0.2);
+        const dwell=n<=30?0.45:n<=40?0.38:0.3;
+        const a0=path[gt.i-2],a1=path[gt.i+2],b0=gt.lane[1],b1=gt.lane[5];
+        movers.push({x1:a0.x+.5,y1:a0.y+.5,x2:a1.x+.5,y2:a1.y+.5,speed,dwell,phase:0,gate:true,cross:true,gx:gt.x,gy:gt.y});
+        movers.push({x1:b1.x+.5,y1:b1.y+.5,x2:b0.x+.5,y2:b0.y+.5,speed,dwell,phase:0,gate:true,cross:true,gx:gt.x,gy:gt.y});
+      }else if(gt.type==="edge"){
+        g[gt.y][gt.x]="H";holes.push({x:gt.x,y:gt.y,gate:true});
+        for(const q of gt.strip){g[q.y][q.x]="G";gaps.push({x:q.x,y:q.y,gate:true,edge:true});}
       }else if(gt.type==="gap"||gt.type==="gapboost"){
         g[gt.gap.y][gt.gap.x]="G";gaps.push({x:gt.gap.x,y:gt.gap.y,gate:true});
         if(gt.boost){g[gt.boost.y][gt.boost.x]="B";
@@ -324,9 +378,14 @@ function genLevel(n){
     // 驗證：封住任一陷阱門格 => 無路（陷阱必經）；不封 => 有路
     if(!bfsPath(null))continue;
     let mandatory=true;
-    for(const gt of gates)if(bfsPath({x:gt.x,y:gt.y})){mandatory=false;break;}
+    for(const gt of gates){
+      let block=[{x:gt.x,y:gt.y}];
+      if(gt.type==="cross")block.push(gt.lane[3]);
+      if(gt.type==="edge")block.push(gt.strip[2]);
+      if(bfsPath(block)){mandatory=false;break;}
+    }
     if(!mandatory)continue;
-    return {n,cols:C,rows:R,grid:g.map(r=>r.join("")),start,goal,holes,gaps,movers,boosts,
+    return {n,cols:C,rows:R,grid:g.map(r=>r.join("")),start,goal,holes,gaps,movers,boosts,jumps,
             gates:gates.map(gt=>({type:gt.type,x:gt.x,y:gt.y,i:gt.i})),
             path,pathLen:path.length-1,spec:sp};
   }
@@ -370,7 +429,8 @@ const sfx={
   win:()=>[523,659,784,1047].forEach((f,i)=>tone(f,f,0.22,"triangle",0.2,i*0.13)),
   unlock:()=>tone(880,1320,0.18,"triangle",0.15),
   boost:()=>tone(300,1400,0.28,"sawtooth",0.14),
-  bounce:()=>{tone(220,660,0.16,"square",0.18);noiseHit(0.3);}
+  bounce:()=>{tone(220,660,0.16,"square",0.18);noiseHit(0.3);},
+  jump:()=>tone(500,1500,0.3,"sine",0.2),
 };
 const buzz=ms=>{try{navigator.vibrate&&navigator.vibrate(ms);}catch(e){}};
 
@@ -382,28 +442,29 @@ let level=null,ball={x:1.5,y:1.5},vel={x:0,y:0},rollAngle=0;
 let playing=false,paused=false,finished=false,falling=0; // falling: 0=無, >0 掉落動畫進度
 let elapsed=0,lastTick=0,falls=0,hits=0,hitCool=0,invuln=0;
 let tilt={x:0,y:0},tiltRaw=null,calib={beta:0,gamma:0},hasSensor=false,keys={},joy=null;
-let cellPx=30,moverState=[],boostCool={};
+let cellPx=30,moverState=[],boostCool={},jumpCool={},jumpState=null;
 
 function loadLevel(n){
   level=genLevel(n);
-  moverState=level.movers.map(m=>({...m,t:m.phase,dir:1,x:m.x1,y:m.y1,wait:0,cool:0}));boostCool={};
+  moverState=level.movers.map(m=>({...m,t:m.phase,dir:1,x:m.x1,y:m.y1,wait:0,cool:0}));boostCool={};jumpCool={};jumpState=null;
   resetRun();
   $("title").textContent="第 "+n+" 關";
-  $("hudLevel").textContent="第 "+n+" 關"+(n<=10?" · 洞門教學":n<=20?" · 洞門挑戰":n<=30?" · 方塊門":n<=40?" · 缺口彎":" · 連續陷阱門")+" · 陷阱門×"+level.gates.length;
+  $("hudLevel").textContent="第 "+n+" 關"+(n<=10?" · 洞門教學":n<=20?" · 洞門＋跳躍":n<=30?" · 雙排交叉方塊":n<=40?" · 無邊界路段":" · 連續陷阱門")+" · 陷阱門×"+level.gates.length;
   const b=save.best[n];
   $("hudBest").textContent=b?("最佳 "+b.score+" 分 / "+b.time.toFixed(1)+" 秒"):"最佳：—";
   $("hudTotal").textContent="總分 "+totalScore();
   $("msg").textContent = n===1 ? "教學：主線上有洞門，踩青色加速地板爆沖沖過陷阱洞！"
     : n===11 ? "洞門變多了：踩加速地板沖洞，落點後立刻控制方向"
-    : n===21 ? "方塊門：鐵塊橫越通道，它往凹口移動時抓時機衝過去"
-    : n===31 ? "缺口彎：缺口在轉彎外側，減速貼內側過彎；小心爆沖向缺口的加速地板"
+    : n===14 ? "跳躍地板登場：紫色彈簧中速踩，彈跳飛越陷阱洞；衝太快會跳過頭！"
+    : n===21 ? "雙排交叉方塊：兩排各一顆方塊相向巡邏，在交會後的夾縫換排通過"
+    : n===31 ? "無邊界路段：主線沿場邊走、外側沒牆，繞洞時小心別滾出場外"
     : n===41 ? "連續陷阱門：主線連過多個陷阱，穩住節奏"
     : "陷阱門×"+level.gates.length+" 都在必經主線上，逐一突破到出口";
   resize();
 }
 function resetRun(){
   ball={x:level.start.x+0.5,y:level.start.y+0.5};vel={x:0,y:0};
-  playing=false;paused=false;finished=false;falling=0;
+  playing=false;paused=false;finished=false;falling=0;jumpState=null;
   elapsed=0;falls=0;hits=0;invuln=0;
   $("timer").textContent="0.0 秒";$("startBtn").textContent="開始";
   $("pauseBtn").textContent="⏸";updateHud();
@@ -454,6 +515,25 @@ function draw(now){
       ctx.beginPath();ctx.moveTo(ax,-c*0.2);ctx.lineTo(ax+c*0.22,0);ctx.lineTo(ax,c*0.2);
       ctx.lineTo(ax+c*0.08,0);ctx.closePath();ctx.fill();
     }
+    ctx.restore();
+  }
+  // 雙排副道（淡藍地板，提示可換排）
+  ctx.fillStyle="rgba(90,140,255,.16)";
+  for(let y=0;y<Rr;y++)for(let x=0;x<C;x++)if(g[y][x]==="L")ctx.fillRect(x*c+1,y*c+1,c-2,c-2);
+  // 跳躍地板（紫色彈簧）
+  for(const j of (level.jumps||[])){
+    const px=j.x*c,py=j.y*c;
+    ctx.fillStyle="rgba(160,70,220,.35)";ctx.fillRect(px+2,py+2,c-4,c-4);
+    ctx.strokeStyle="rgba(220,140,255,.95)";ctx.lineWidth=2;ctx.strokeRect(px+2,py+2,c-4,c-4);
+    ctx.save();ctx.translate(px+c/2,py+c/2);ctx.rotate(Math.atan2(j.dy,j.dx));
+    const bob=Math.sin(now/180)*c*0.05;
+    ctx.strokeStyle="#f0c8ff";ctx.lineWidth=Math.max(2,c*0.09);ctx.lineCap="round";
+    ctx.beginPath();
+    for(let i=0;i<=4;i++){const ax=-c*0.3+i*c*0.15,ay=(i%2? -1:1)*c*0.16+bob;
+      i===0?ctx.moveTo(ax,ay):ctx.lineTo(ax,ay);}
+    ctx.stroke();
+    ctx.fillStyle="#ffd76a";
+    ctx.beginPath();ctx.moveTo(c*0.38,0);ctx.lineTo(c*0.18,-c*0.16);ctx.lineTo(c*0.18,c*0.16);ctx.closePath();ctx.fill();
     ctx.restore();
   }
   // 洞（深邃）
@@ -507,9 +587,10 @@ function draw(now){
   }
   // 金屬鐵球
   const shrink=falling>0?Math.max(0.05,1-falling):1;
-  const bx=ball.x*c,by=ball.y*c,br=R_BALL*c*shrink;
+  const airScale=jumpState?1+Math.sin(Math.min(1,jumpState.t)*Math.PI)*0.55:1;
+  const bx=ball.x*c,by=ball.y*c,br=R_BALL*c*shrink*airScale;
   ctx.fillStyle="rgba(0,0,0,.45)";
-  ctx.beginPath();ctx.ellipse(bx+2,by+br*0.8,br*0.92,br*0.38,0,0,Math.PI*2);ctx.fill();
+  ctx.beginPath();ctx.ellipse(bx+2,by+R_BALL*c*0.8,R_BALL*c*0.92/airScale,R_BALL*c*0.38/airScale,0,0,Math.PI*2);ctx.fill();
   const bg=ctx.createRadialGradient(bx-br*0.38,by-br*0.42,br*0.1,bx,by,br*1.05);
   bg.addColorStop(0,"#ffffff");bg.addColorStop(0.25,"#d7dde8");bg.addColorStop(0.55,"#8d97ab");
   bg.addColorStop(0.82,"#4c5468");bg.addColorStop(1,"#232936");
@@ -557,8 +638,8 @@ function collideAxis(axis){
     const dx=ball.x-nx,dy=ball.y-ny;
     if(dx*dx+dy*dy>=R_BALL*R_BALL)continue;
     const impact=Math.abs(axis==="x"?vel.x:vel.y);
-    if(axis==="x"){ball.x=vel.x>0?cx-R_BALL-0.001:cx+1+R_BALL+0.001;vel.x=-vel.x*0.28;}
-    else{ball.y=vel.y>0?cy-R_BALL-0.001:cy+1+R_BALL+0.001;vel.y=-vel.y*0.28;}
+    if(axis==="x"){ball.x=(ball.x<cx+0.5?cx-R_BALL-0.001:cx+1+R_BALL+0.001);vel.x=-vel.x*0.28;}
+    else{ball.y=(ball.y<cy+0.5?cy-R_BALL-0.001:cy+1+R_BALL+0.001);vel.y=-vel.y*0.28;}
     registerHit(impact);
   }
 }
@@ -634,6 +715,26 @@ function loop(now){
     if(falling>0){
       falling+=dt*2.2;
       if(falling>=1)respawn();
+    }else if(jumpState){
+      // 空中：沿跳躍方向飛，忽略洞/牆/方塊；速度決定跳距，太快跳過頭
+      jumpState.t+=dt/jumpState.dur;
+      const jt=Math.min(1,jumpState.t);
+      ball.x=jumpState.fx+jumpState.dx*jumpState.dist*jt;
+      ball.y=jumpState.fy+jumpState.dy*jumpState.dist*jt;
+      rollAngle+=dt*14;
+      if(jumpState.t>=1){
+        const lx=Math.floor(ball.x),ly=Math.floor(ball.y);
+        const cell=(lx<0||ly<0||lx>=level.cols||ly>=level.rows)?"X":level.grid[ly][lx];
+        const spd=jumpState.landSpeed;
+        jumpState=null;
+        if(cell==="#"||cell==="H"||cell==="G"||cell==="X"){
+          startFall(cell==="H"?"hole":"out");
+          $("msg").textContent=cell==="#"?"💥 跳過頭撞牆摔落！重生 +3 秒":"💨 跳太遠摔出場外！重生 +3 秒";
+        }else{
+          vel.x=jumpState.dx0*spd;vel.y=jumpState.dy0*spd;
+          sfx.hit(1.5);buzz(30);$("msg").textContent="🌀 落地！穩住方向";
+        }
+      }
     }else{
       const iv=inputVector(),ACC=16;
       vel.x+=iv.x*ACC*dt;vel.y+=iv.y*ACC*dt;
@@ -650,6 +751,20 @@ function loop(now){
           boostCool[i]=0.9;
           vel.x=b.dx*9.2;vel.y=b.dy*9.2;
           sfx.boost();buzz(40);$("msg").textContent="⚡ 加速爆沖！";
+        }
+      });
+      // 跳躍地板：中速跳距約2格飛越洞；衝太快跳太遠可能過頭失敗
+      (level.jumps||[]).forEach((j,i)=>{
+        jumpCool[i]=Math.max(0,(jumpCool[i]||0)-dt);
+        if(jumpCool[i]<=0&&Math.hypot(ball.x-(j.x+.5),ball.y-(j.y+.5))<0.40){
+          jumpCool[i]=1.2;
+          const inSpd=Math.hypot(vel.x,vel.y);
+          const dist=Math.min(3.6,1.9+Math.max(0,inSpd-2)*0.22); // 中速(含慢速)跳距約1.9格落點安全，速度>5明顯過頭
+          jumpState={t:0,dur:0.42+dist*0.07,fx:ball.x,fy:ball.y,
+            dx:j.dx,dy:j.dy,dx0:j.dx,dy0:j.dy,dist,
+            landSpeed:Math.max(2.0,Math.min(4.5,inSpd*0.55))};
+          sfx.jump();buzz(50);
+          $("msg").textContent=inSpd>7?"🌀 衝太快，跳太遠了！":"🌀 彈跳飛越！";
         }
       });
       // 路障碰撞（圓 vs 圓反彈；f版加冷卻與上限，防夾在牆邊每幀重複彈跳卡死）
@@ -671,6 +786,7 @@ function loop(now){
           }
         }
       }
+      collideAxis("x");collideAxis("y"); // 方塊分離後再解牆，避免被擠穿牆
       // 掉洞（d版調難）：沖洞門檻 5.25，一般滾速不易達到，靠加速地板(9.2)或長直線全力傾斜
       // 洞口吸力：0.58 格內把球拉向洞心，速度越快吸力越弱（>=7 幾乎無效，爆沖可掙脫）
       // 掉落判定：球速<5.25 且球心進入內圈 0.17 才掉；貼邊最大偏移 0.20>0.17，
@@ -755,8 +871,8 @@ window.addEventListener("keydown",e=>{keys[e.key]=true;if(e.key.startsWith("Arro
 window.addEventListener("keyup",e=>{keys[e.key]=false;});
 
 /* ============ 選關 / 排行榜 ============ */
-const SECTIONS=[[1,10,"第一章 · 洞門教學"],[11,20,"第二章 · 洞門挑戰"],[21,30,"第三章 · 方塊門"],
-                [31,40,"第四章 · 缺口彎"],[41,50,"第五章 · 連續陷阱門"]];
+const SECTIONS=[[1,10,"第一章 · 洞門教學"],[11,20,"第二章 · 洞門＋跳躍地板"],[21,30,"第三章 · 雙排交叉方塊"],
+                [31,40,"第四章 · 無邊界路段"],[41,50,"第五章 · 連續陷阱門"]];
 function buildMenu(){
   const host=$("menuSects");host.innerHTML="";
   for(const [a,b,name] of SECTIONS){
