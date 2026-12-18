@@ -72,7 +72,7 @@ input[type=text]{flex:1;padding:11px;border-radius:10px;border:2px solid #3a4166
   <button id="calBtn" class="secondary">傾斜校正</button>
   <button id="resetBtn" class="secondary">重玩本關</button>
 </div>
-<div id="ver">v20261218b · 50 關 · 進度與排行榜存在你的手機</div>
+<div id="ver">v20261218c · 50 關 · 進度與排行榜存在你的手機</div>
 
 <!-- 選關 -->
 <div class="overlay show" id="menuOv">
@@ -109,8 +109,9 @@ input[type=text]{flex:1;padding:11px;border-radius:10px;border:2px solid #3a4166
   <div class="sub" style="text-align:left">
     🕹 <b>控制</b>：傾斜手機滾球（iPhone 按開始時授權動作感測）；也可手指拖曳虛擬搖桿，桌機用方向鍵。<br>
     🎯 <b>目標</b>：滾到金色發光出口。姿勢不順按「傾斜校正」，以目前握法當水平。<br>
-    🕳 <b>陷阱洞</b>（11 關起）：掉進洞重生起點，時間 +3 秒、扣分。<br>
-    🚧 <b>移動路障</b>（21 關起）：來回移動的鐵塊，撞到彈開並計碰撞。<br>
+    🕳 <b>陷阱洞</b>（11 關起）：慢速經過洞心會掉落重生 +3 秒；<b>球速夠快可直接沖過洞</b>，也可貼邊慢慢繞。<br>
+    ⚡ <b>加速地板</b>（11 關起）：青色箭頭地板，碰到沿箭頭方向爆沖，可利用沖過地洞或特殊地形。<br>
+    🚧 <b>移動方塊</b>（21 關起）：來回移動的鐵塊，碰到會被強力反彈，小心被彈進洞！<br>
     🧱 <b>無牆路段</b>（31 關起）：邊緣有缺口，滾出場外同樣重生扣分，小心過彎！<br>
     ⭐ <b>計分</b>：基礎分 + 關卡加成 − 時間 − 掉落×150 − 碰撞×5；越快、越少失誤星級越高（最高 3 星）。<br>
     🔓 過關解鎖下一關，可回頭重玩刷星級與最佳分數。
@@ -150,6 +151,7 @@ function levelSpec(n){ // n:1..50
     holes: n<=10?0:Math.min(2+Math.floor((n-11)/4),11),
     movers:n<=20?0:Math.min(1+Math.floor((n-21)/5),6),
     gaps:  n<=30?0:Math.min(1+Math.floor((n-31)/5),5),
+    boosts:n<=10?0:Math.min(1+Math.floor((n-11)/6),6),
     loops: Math.max(0,6-Math.floor(n/8))};   // 早期多捷徑、後期少
 }
 function genLevel(n){
@@ -205,6 +207,8 @@ function genLevel(n){
     else if(side===2){x=0;y=1+Math.floor(rnd()*(R-2));ix=1;iy=y;}
     else{x=C-1;y=1+Math.floor(rnd()*(R-2));ix=C-2;iy=y;}
     if(g[y][x]!=="#"||g[iy][ix]==="#"||g[iy][ix]==="H")continue;
+    // 缺口內側不能是唯一通道（articulation）：暫時封住該格仍須有路
+    {const keep=g[iy][ix];g[iy][ix]="#";const ok=bfs(true)[goal.y][goal.x]>=0;g[iy][ix]=keep;if(!ok)continue;}
     if(gaps.some(p=>Math.abs(p.x-x)+Math.abs(p.y-y)<4))continue;
     g[y][x]="G"; gaps.push({x,y});
   }
@@ -220,13 +224,35 @@ function genLevel(n){
     while(lo-1>0&&cellAt(lo-1)===".")lo--;
     while(hi+1<lim-1&&cellAt(hi+1)===".")hi++;
     if(hi-lo<2)continue;
+    if(hi-lo>3){const mid=Math.floor((lo+hi)/2);lo=mid-1;hi=mid+2;} // 巡邏不封死整條走廊
     const cand=horiz?{x1:lo+.5,y1:y+.5,x2:hi+.5,y2:y+.5}:{x1:x+.5,y1:lo+.5,x2:x+.5,y2:hi+.5};
     if(movers.some(m=>Math.hypot(m.x1-cand.x1,m.y1-cand.y1)<3))continue;
     cand.speed=0.55+rnd()*0.5+Math.max(0,n-30)*0.012;
     cand.phase=rnd(); movers.push(cand);
   }
+  // 加速地板：箭頭方向前方須可通行（可指向洞以便沖過），後方須可接近
+  const boosts=[]; tries=0;
+  const dirs4=[[1,0],[-1,0],[0,1],[0,-1]];
+  while(boosts.length<sp.boosts&&tries++<600){
+    const x=1+Math.floor(rnd()*(C-2)),y=1+Math.floor(rnd()*(R-2));
+    if(g[y][x]!==".")continue;
+    if(Math.abs(x-start.x)+Math.abs(y-start.y)<3)continue;
+    if(boosts.some(b=>Math.abs(b.x-x)+Math.abs(b.y-y)<3))continue;
+    // 優先選前方 1~2 格有洞的方向（沖洞用），否則任一前方暢通方向
+    let chosen=null;
+    const shuffled=dirs4.slice().sort(()=>rnd()-0.5);
+    for(const [dx,dy] of shuffled){
+      const f1=g[y+dy]&&g[y+dy][x+dx], f2=g[y+2*dy]&&g[y+2*dy][x+2*dx];
+      const back=g[y-dy]&&g[y-dy][x-dx];
+      if(!f1||f1==="#"||!back||back==="#")continue;
+      if(f1==="H"||f2==="H"){chosen=[dx,dy];break;}
+      if(!chosen&&f2&&f2!=="#")chosen=[dx,dy];
+    }
+    if(!chosen)continue;
+    g[y][x]="B"; boosts.push({x,y,dx:chosen[0],dy:chosen[1]});
+  }
   const dist=bfs(true);
-  return {n,cols:C,rows:R,grid:g.map(r=>r.join("")),start,goal,holes,gaps,movers,
+  return {n,cols:C,rows:R,grid:g.map(r=>r.join("")),start,goal,holes,gaps,movers,boosts,
           pathLen:dist[goal.y][goal.x],spec:sp};
 }
 //GEN-END
@@ -265,7 +291,9 @@ const sfx={
   hit:v=>{noiseHit(Math.min(0.5,0.08+v*0.07));tone(180,90,0.08,"square",Math.min(0.2,0.03+v*0.02));},
   fall:()=>tone(700,80,0.55,"sine",0.25),
   win:()=>[523,659,784,1047].forEach((f,i)=>tone(f,f,0.22,"triangle",0.2,i*0.13)),
-  unlock:()=>tone(880,1320,0.18,"triangle",0.15)
+  unlock:()=>tone(880,1320,0.18,"triangle",0.15),
+  boost:()=>tone(300,1400,0.28,"sawtooth",0.14),
+  bounce:()=>{tone(220,660,0.16,"square",0.18);noiseHit(0.3);}
 };
 const buzz=ms=>{try{navigator.vibrate&&navigator.vibrate(ms);}catch(e){}};
 
@@ -277,11 +305,11 @@ let level=null,ball={x:1.5,y:1.5},vel={x:0,y:0},rollAngle=0;
 let playing=false,paused=false,finished=false,falling=0; // falling: 0=無, >0 掉落動畫進度
 let elapsed=0,lastTick=0,falls=0,hits=0,hitCool=0,invuln=0;
 let tilt={x:0,y:0},tiltRaw=null,calib={beta:0,gamma:0},hasSensor=false,keys={},joy=null;
-let cellPx=30,moverState=[];
+let cellPx=30,moverState=[],boostCool={};
 
 function loadLevel(n){
   level=genLevel(n);
-  moverState=level.movers.map(m=>({...m,t:m.phase,dir:1,x:m.x1,y:m.y1}));
+  moverState=level.movers.map(m=>({...m,t:m.phase,dir:1,x:m.x1,y:m.y1}));boostCool={};
   resetRun();
   $("title").textContent="第 "+n+" 關";
   $("hudLevel").textContent="第 "+n+" 關"+(n<=10?" · 基礎":n<=20?" · 陷阱洞":n<=30?" · 移動路障":n<=40?" · 無牆路段":" · 混合高難");
@@ -289,8 +317,8 @@ function loadLevel(n){
   $("hudBest").textContent=b?("最佳 "+b.score+" 分 / "+b.time.toFixed(1)+" 秒"):"最佳：—";
   $("hudTotal").textContent="總分 "+totalScore();
   $("msg").textContent = n===1 ? "教學：傾斜手機（或拖曳）讓鐵球滾到金色出口，姿勢不順按傾斜校正"
-    : n===11 ? "小心！黑色陷阱洞，掉進去重生 +3 秒"
-    : n===21 ? "注意來回移動的鐵塊路障，撞到會彈開"
+    : n===11 ? "陷阱洞：慢速掉落，球速夠快可沖過；青色加速地板碰到爆沖！"
+    : n===21 ? "移動方塊碰到會強力反彈，抓準時機通過"
     : n===31 ? "邊緣有無牆缺口，過彎小心別滾出場外！"
     : "傾斜手機，讓鐵球滾到金色出口";
   resize();
@@ -335,6 +363,21 @@ function draw(now){
   // 起點
   ctx.strokeStyle="rgba(140,220,255,.85)";ctx.lineWidth=2;
   ctx.beginPath();ctx.arc((level.start.x+.5)*c,(level.start.y+.5)*c,c*0.37,0,Math.PI*2);ctx.stroke();
+  // 加速地板（青色箭頭，流動動畫）
+  for(const b of (level.boosts||[])){
+    const px=b.x*c,py=b.y*c;
+    ctx.fillStyle="rgba(20,180,190,.28)";ctx.fillRect(px+2,py+2,c-4,c-4);
+    ctx.strokeStyle="rgba(60,230,240,.9)";ctx.lineWidth=2;ctx.strokeRect(px+2,py+2,c-4,c-4);
+    ctx.save();ctx.translate(px+c/2,py+c/2);ctx.rotate(Math.atan2(b.dy,b.dx));
+    const off=((now/160)%1)*c*0.18;
+    ctx.fillStyle="#5ff2ff";
+    for(let i=0;i<2;i++){
+      const ax=-c*0.22+i*c*0.3+off-c*0.09;
+      ctx.beginPath();ctx.moveTo(ax,-c*0.2);ctx.lineTo(ax+c*0.22,0);ctx.lineTo(ax,c*0.2);
+      ctx.lineTo(ax+c*0.08,0);ctx.closePath();ctx.fill();
+    }
+    ctx.restore();
+  }
   // 洞（深邃）
   for(const h of level.holes){
     const hx=(h.x+.5)*c,hy=(h.y+.5)*c,hr=c*0.40;
@@ -504,25 +547,39 @@ function loop(now){
       const iv=inputVector(),ACC=16;
       vel.x+=iv.x*ACC*dt;vel.y+=iv.y*ACC*dt;
       const fr=Math.pow(0.35,dt);vel.x*=fr;vel.y*=fr;
-      const sp=Math.hypot(vel.x,vel.y),MAX=7.5;
+      const sp=Math.hypot(vel.x,vel.y),MAX=10.5;
       if(sp>MAX){vel.x*=MAX/sp;vel.y*=MAX/sp;}
       ball.x+=vel.x*dt;collideAxis("x");
       ball.y+=vel.y*dt;collideAxis("y");
       rollAngle+=sp*dt*2.4;
-      // 路障碰撞（圓 vs 圓，彈開）
+      // 加速地板：沿箭頭爆沖
+      (level.boosts||[]).forEach((b,i)=>{
+        boostCool[i]=Math.max(0,(boostCool[i]||0)-dt);
+        if(boostCool[i]<=0&&Math.hypot(ball.x-(b.x+.5),ball.y-(b.y+.5))<0.42){
+          boostCool[i]=0.9;
+          vel.x=b.dx*9.2;vel.y=b.dy*9.2;
+          sfx.boost();buzz(40);$("msg").textContent="⚡ 加速爆沖！";
+        }
+      });
+      // 路障碰撞（圓 vs 圓，強力反彈）
       for(const m of moverState){
         const dx=ball.x-m.x,dy=ball.y-m.y,d=Math.hypot(dx,dy),minD=R_BALL+0.36;
         if(d>0.0001&&d<minD){
           const nx=dx/d,ny=dy/d;
           ball.x=m.x+nx*minD;ball.y=m.y+ny*minD;
           const vn=vel.x*nx+vel.y*ny;
-          if(vn<0){vel.x-=1.6*vn*nx;vel.y-=1.6*vn*ny;registerHit(Math.abs(vn)+0.6);}
-          vel.x+=nx*1.2;vel.y+=ny*1.2;
+          if(vn<0){vel.x-=2.4*vn*nx;vel.y-=2.4*vn*ny;} // 反彈係數 1.4
+          vel.x+=nx*3.2;vel.y+=ny*3.2;               // 額外彈力
+          const os=Math.hypot(vel.x,vel.y);
+          if(os<4.5&&os>0.01){vel.x*=4.5/os;vel.y*=4.5/os;} // 最低彈出速度
+          hits++;updateHud();sfx.bounce();buzz(70);
+          $("msg").textContent="💥 被移動方塊彈開！";
         }
       }
-      // 掉洞
+      // 掉洞：慢速經過洞心才掉；球速夠快可沖過，貼邊（距離>=0.21）可繞
+      const spdNow=Math.hypot(vel.x,vel.y);
       for(const h of level.holes)
-        if(Math.hypot(ball.x-(h.x+.5),ball.y-(h.y+.5))<0.27){startFall("hole");break;}
+        if(spdNow<3.0&&Math.hypot(ball.x-(h.x+.5),ball.y-(h.y+.5))<0.21){startFall("hole");break;}
       // 滾出場外
       if(ball.x<-0.15||ball.y<-0.15||ball.x>level.cols+0.15||ball.y>level.rows+0.15)startFall("out");
       // 出口
