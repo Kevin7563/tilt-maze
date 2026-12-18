@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#10131f">
+<title>傾斜迷宮滾球</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; }
+  body {
+    background: #10131f; color: #f2ead8;
+    font-family: "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
+    display: flex; flex-direction: column; align-items: center;
+    height: 100dvh; overflow: hidden; touch-action: none; user-select: none;
+  }
+  header {
+    width: 100%; max-width: 520px; padding: 10px 14px 6px;
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  }
+  h1 { font-size: 19px; letter-spacing: 2px; color: #ffd76a; text-shadow: 2px 2px 0 #7a4a12; }
+  #timer {
+    font-variant-numeric: tabular-nums; font-size: 18px; font-weight: 700;
+    background: #1c2133; border: 2px solid #3a4166; border-radius: 8px; padding: 3px 12px;
+  }
+  #stage { flex: 1; width: 100%; display: flex; align-items: center; justify-content: center; min-height: 0; padding: 4px 10px; }
+  canvas {
+    image-rendering: pixelated; border: 3px solid #3a4166; border-radius: 10px;
+    box-shadow: 0 6px 24px rgba(0,0,0,.55); background: #232946;
+  }
+  #msg { min-height: 22px; font-size: 14px; color: #b8c4e8; padding: 2px 14px; text-align: center; }
+  #controls {
+    width: 100%; max-width: 520px; padding: 6px 14px calc(12px + env(safe-area-inset-bottom));
+    display: flex; gap: 10px; justify-content: center;
+  }
+  button {
+    flex: 1; max-width: 170px; padding: 12px 8px; font-size: 16px; font-weight: 700;
+    border-radius: 10px; border: 2px solid #0c0e16; cursor: pointer; color: #1a1405;
+    background: #ffd76a; box-shadow: 0 3px 0 #7a4a12;
+  }
+  button:active { transform: translateY(2px); box-shadow: 0 1px 0 #7a4a12; }
+  button.secondary { background: #39406b; color: #e8ecff; box-shadow: 0 3px 0 #161a2e; }
+  #ver { font-size: 11px; color: #5b648a; padding-bottom: 6px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>傾斜迷宮滾球</h1>
+  <div id="timer">0.0 秒</div>
+</header>
+<div id="stage"><canvas id="game"></canvas></div>
+<div id="msg">按「開始」後傾斜手機，讓圓球滾到金色出口</div>
+<div id="controls">
+  <button id="startBtn">開始</button>
+  <button id="calBtn" class="secondary">傾斜校正</button>
+  <button id="resetBtn" class="secondary">重玩</button>
+</div>
+<div id="ver">v20261218a</div>
+
+<script>
+"use strict";
+const MAZE = [
+  "###########",
+  "#S....#...#",
+  "#.##..#.#.#",
+  "#..#....#.#",
+  "##.#.####.#",
+  "#..#....#.#",
+  "#.####.#..#",
+  "#......#.##",
+  "#.######..#",
+  "#....#....#",
+  "####.#.##.#",
+  "#....#..#E#",
+  "#.##....#.#",
+  "#...#####.#",
+  "###########"
+];
+const COLS = MAZE[0].length, ROWS = MAZE.length;
+let startCell = {x:1,y:1}, goalCell = {x:9,y:11};
+for (let y=0;y<ROWS;y++) for (let x=0;x<COLS;x++) {
+  if (MAZE[y][x]==="S") startCell={x,y};
+  if (MAZE[y][x]==="E") goalCell={x,y};
+}
+const isWall = (cx,cy) => cx<0||cy<0||cx>=COLS||cy>=ROWS||MAZE[cy][cx]==="#";
+
+const R = 0.30;
+let ball, vel, playing=false, finished=false, startTime=0, elapsed=0;
+let tilt = {x:0,y:0}, tiltRaw = null, calib = {beta:0,gamma:0}, hasSensor=false;
+let keys = {}, joy = null;
+
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+const msgEl = document.getElementById("msg");
+const timerEl = document.getElementById("timer");
+let cellPx = 32;
+
+function resetBall(){
+  ball = {x:startCell.x+0.5, y:startCell.y+0.5};
+  vel = {x:0,y:0};
+  finished=false; elapsed=0;
+  timerEl.textContent = "0.0 秒";
+}
+function resize(){
+  const stage = document.getElementById("stage");
+  const aw = stage.clientWidth-20, ah = stage.clientHeight-8;
+  cellPx = Math.max(16, Math.floor(Math.min(aw/COLS, ah/ROWS)));
+  const dpr = Math.min(window.devicePixelRatio||1, 2);
+  canvas.width = COLS*cellPx*dpr; canvas.height = ROWS*cellPx*dpr;
+  canvas.style.width = (COLS*cellPx)+"px"; canvas.style.height = (ROWS*cellPx)+"px";
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  draw();
+}
+window.addEventListener("resize", resize);
+
+function draw(){
+  const c = cellPx;
+  ctx.fillStyle = "#232946"; ctx.fillRect(0,0,COLS*c,ROWS*c);
+  ctx.fillStyle = "#262e52";
+  for (let y=0;y<ROWS;y++) for (let x=0;x<COLS;x++)
+    if ((x+y)%2===0) ctx.fillRect(x*c,y*c,c,c);
+  const gx=goalCell.x*c, gy=goalCell.y*c;
+  ctx.fillStyle = "#8a5a10"; ctx.fillRect(gx+2,gy+2,c-4,c-4);
+  ctx.fillStyle = "#ffd76a"; ctx.fillRect(gx+5,gy+5,c-10,c-10);
+  ctx.fillStyle = "#fff3c4";
+  const p = Math.floor(c/5);
+  ctx.fillRect(gx+c/2-p/2, gy+7, p, c-14);
+  ctx.fillRect(gx+7, gy+c/2-p/2, c-14, p);
+  ctx.strokeStyle = "rgba(140,220,255,.8)"; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc((startCell.x+.5)*c,(startCell.y+.5)*c,c*0.36,0,Math.PI*2); ctx.stroke();
+  for (let y=0;y<ROWS;y++) for (let x=0;x<COLS;x++) {
+    if (MAZE[y][x]!=="#") continue;
+    const px=x*c, py=y*c;
+    ctx.fillStyle = "#4a3a63"; ctx.fillRect(px,py,c,c);
+    ctx.fillStyle = "#5d4a7d"; ctx.fillRect(px,py,c,Math.max(3,c*0.22));
+    ctx.fillStyle = "#372b4c"; ctx.fillRect(px,py+c-Math.max(3,c*0.18),c,Math.max(3,c*0.18));
+    ctx.fillStyle = "rgba(255,215,106,.25)";
+    if ((x*7+y*13)%5===0) ctx.fillRect(px+c*0.18,py+c*0.4,3,3);
+  }
+  const bx=ball.x*c, by=ball.y*c, br=R*c;
+  ctx.fillStyle = "rgba(0,0,0,.35)";
+  ctx.beginPath(); ctx.ellipse(bx+2,by+br*0.75,br*0.9,br*0.4,0,0,Math.PI*2); ctx.fill();
+  const grad = ctx.createRadialGradient(bx-br*0.35,by-br*0.4,br*0.15,bx,by,br);
+  grad.addColorStop(0,"#ffe9a8"); grad.addColorStop(0.55,"#ffb43a"); grad.addColorStop(1,"#c96a12");
+  ctx.fillStyle = grad;
+  ctx.beginPath(); ctx.arc(bx,by,br,0,Math.PI*2); ctx.fill();
+  ctx.strokeStyle = "#7a3d08"; ctx.lineWidth = 2; ctx.stroke();
+  ctx.fillStyle = "rgba(255,255,255,.9)";
+  ctx.beginPath(); ctx.arc(bx-br*0.35,by-br*0.42,br*0.2,0,Math.PI*2); ctx.fill();
+  if (joy) {
+    ctx.strokeStyle="rgba(255,255,255,.5)"; ctx.lineWidth=2;
+    ctx.beginPath(); ctx.arc(joy.ox,joy.oy,42,0,Math.PI*2); ctx.stroke();
+    ctx.fillStyle="rgba(255,215,106,.85)";
+    ctx.beginPath(); ctx.arc(joy.ox+joy.dx*34,joy.oy+joy.dy*34,16,0,Math.PI*2); ctx.fill();
+  }
+}
+
+function collideAxis(axis){
+  const minX=Math.floor(ball.x-R), maxX=Math.floor(ball.x+R);
+  const minY=Math.floor(ball.y-R), maxY=Math.floor(ball.y+R);
+  for (let cy=minY;cy<=maxY;cy++) for (let cx=minX;cx<=maxX;cx++) {
+    if (!isWall(cx,cy)) continue;
+    const nx=Math.max(cx,Math.min(ball.x,cx+1));
+    const ny=Math.max(cy,Math.min(ball.y,cy+1));
+    const dx=ball.x-nx, dy=ball.y-ny;
+    if (dx*dx+dy*dy >= R*R) continue;
+    if (axis==="x") {
+      ball.x = vel.x>0 ? cx-R-0.001 : cx+1+R+0.001;
+      vel.x = -vel.x*0.25;
+    } else {
+      ball.y = vel.y>0 ? cy-R-0.001 : cy+1+R+0.001;
+      vel.y = -vel.y*0.25;
+    }
+  }
+}
+function inputVector(){
+  let ix=tilt.x, iy=tilt.y;
+  if (keys.ArrowLeft) ix-=1; if (keys.ArrowRight) ix+=1;
+  if (keys.ArrowUp) iy-=1;   if (keys.ArrowDown) iy+=1;
+  if (joy) { ix+=joy.dx; iy+=joy.dy; }
+  const m=Math.hypot(ix,iy);
+  if (m>1){ ix/=m; iy/=m; }
+  return {x:ix,y:iy};
+}
+let lastT=performance.now();
+function loop(now){
+  const dt=Math.min((now-lastT)/1000, 0.033); lastT=now;
+  if (playing && !finished) {
+    const iv=inputVector(), ACC=16;
+    vel.x+=iv.x*ACC*dt; vel.y+=iv.y*ACC*dt;
+    const fr=Math.pow(0.35,dt);
+    vel.x*=fr; vel.y*=fr;
+    const sp=Math.hypot(vel.x,vel.y), MAX=7;
+    if (sp>MAX){ vel.x*=MAX/sp; vel.y*=MAX/sp; }
+    ball.x+=vel.x*dt; collideAxis("x");
+    ball.y+=vel.y*dt; collideAxis("y");
+    elapsed=(now-startTime)/1000;
+    timerEl.textContent=elapsed.toFixed(1)+" 秒";
+    const d=Math.hypot(ball.x-(goalCell.x+.5), ball.y-(goalCell.y+.5));
+    if (d<0.42) {
+      finished=true; playing=false;
+      msgEl.textContent="🎉 完成！用時 "+elapsed.toFixed(1)+" 秒，按重玩再挑戰";
+      document.getElementById("startBtn").textContent="再玩一次";
+    }
+  }
+  draw();
+  requestAnimationFrame(loop);
+}
+
+function onOrient(e){
+  if (e.beta===null||e.gamma===null) return;
+  hasSensor=true; tiltRaw={beta:e.beta,gamma:e.gamma};
+  const clamp=v=>Math.max(-1,Math.min(1,v/28));
+  tilt.x=clamp(e.gamma-calib.gamma);
+  tilt.y=clamp(e.beta-calib.beta);
+}
+async function enableSensor(){
+  if (typeof DeviceOrientationEvent!=="undefined" &&
+      typeof DeviceOrientationEvent.requestPermission==="function") {
+    try {
+      const res=await DeviceOrientationEvent.requestPermission();
+      if (res!=="granted"){ msgEl.textContent="未授權動作感測，可用手指拖曳或方向鍵玩"; return false; }
+    } catch(err){ msgEl.textContent="感測器授權失敗，可用手指拖曳玩"; return false; }
+  }
+  window.addEventListener("deviceorientation", onOrient);
+  return true;
+}
+document.getElementById("calBtn").addEventListener("click", ()=>{
+  if (tiltRaw){ calib={beta:tiltRaw.beta,gamma:tiltRaw.gamma}; tilt={x:0,y:0};
+    msgEl.textContent="已校正：目前姿勢就是水平基準"; }
+  else msgEl.textContent="還沒讀到感測器，先按開始並傾斜手機";
+});
+
+async function startGame(){
+  await enableSensor();
+  resetBall(); playing=true; startTime=performance.now();
+  document.getElementById("startBtn").textContent="重新開始";
+  msgEl.textContent = hasSensor||tiltRaw ? "傾斜手機滾球到金色出口！"
+    : "傾斜手機滾球；沒感測器可用手指拖曳或方向鍵";
+}
+document.getElementById("startBtn").addEventListener("click", startGame);
+document.getElementById("resetBtn").addEventListener("click", startGame);
+
+function canvasPos(t){
+  const r=canvas.getBoundingClientRect();
+  return {x:t.clientX-r.left, y:t.clientY-r.top};
+}
+canvas.addEventListener("touchstart", e=>{
+  const p=canvasPos(e.touches[0]);
+  joy={ox:p.x,oy:p.y,dx:0,dy:0}; e.preventDefault();
+},{passive:false});
+canvas.addEventListener("touchmove", e=>{
+  if(!joy) return;
+  const p=canvasPos(e.touches[0]);
+  let dx=(p.x-joy.ox)/42, dy=(p.y-joy.oy)/42;
+  const m=Math.hypot(dx,dy); if(m>1){dx/=m;dy/=m;}
+  joy.dx=dx; joy.dy=dy; e.preventDefault();
+},{passive:false});
+const endJoy=()=>{joy=null;};
+canvas.addEventListener("touchend", endJoy);
+canvas.addEventListener("touchcancel", endJoy);
+canvas.addEventListener("mousedown", e=>{ const p=canvasPos(e); joy={ox:p.x,oy:p.y,dx:0,dy:0}; });
+window.addEventListener("mousemove", e=>{
+  if(!joy) return; const p=canvasPos(e);
+  let dx=(p.x-joy.ox)/42, dy=(p.y-joy.oy)/42;
+  const m=Math.hypot(dx,dy); if(m>1){dx/=m;dy/=m;}
+  joy.dx=dx; joy.dy=dy;
+});
+window.addEventListener("mouseup", endJoy);
+window.addEventListener("keydown", e=>{ keys[e.key]=true; if(e.key.startsWith("Arrow")) e.preventDefault(); });
+window.addEventListener("keyup", e=>{ keys[e.key]=false; });
+
+resetBall();
+resize();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
