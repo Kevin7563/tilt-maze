@@ -72,13 +72,13 @@ input[type=text]{flex:1;padding:11px;border-radius:10px;border:2px solid #3a4166
   <button id="calBtn" class="secondary">傾斜校正</button>
   <button id="resetBtn" class="secondary">重玩本關</button>
 </div>
-<div id="ver">v20261219c · 跳躍當機修正版 · 進度與排行榜存在你的手機</div>
+<div id="ver">v20261219d · 跳躍捷徑選擇版 · 進度與排行榜存在你的手機</div>
 
 <!-- 選關 -->
 <div class="overlay show" id="menuOv">
   <h2>傾斜迷宮滾球</h2>
   <div class="sub">傾斜手機控制金屬鐵球滾到出口。過關解鎖下一關，進度、星級與排行榜都存在你的手機裡。<br>
-  1–10 洞門教學 · 11–20 洞門＋跳躍地板 · 21–30 雙排交叉方塊 · 31–40 無邊界＋缺口彎 · 41–50 連續陷阱門<br>⚠ 改版：陷阱門都在必經主線上；新增雙排換道、跳躍地板、無邊界路段（星級與進度保留，關卡內容已更新）</div>
+  1–10 洞門教學 · 11–20 洞門＋跳躍捷徑 · 21–30 雙排交叉方塊 · 31–40 無邊界＋缺口彎 · 41–50 連續陷阱門<br>⚠ 改版：跳躍地板改為選擇型捷徑——中速踩抄近路、太慢太快都掉洞，也可以走副排安全慢路（星級與進度保留，關卡內容已更新）</div>
   <div class="sect" id="menuSects"></div>
   <div class="wide">
     <button id="boardBtn" class="secondary">🏆 排行榜</button>
@@ -111,10 +111,10 @@ input[type=text]{flex:1;padding:11px;border-radius:10px;border:2px solid #3a4166
     🎯 <b>目標</b>：滾到金色發光出口。姿勢不順按「傾斜校正」，以目前握法當水平。<br>
     🕳 <b>陷阱洞</b>（11 關起）：洞口有吸力，慢速靠近會被拉向洞心掉落重生 +3 秒；<b>要高速才能沖過</b>（一般滾速不夠，靠加速地板或長直線全力傾斜），貼邊繞也要反向控制抵抗吸力。<br>
     ⚡ <b>加速地板</b>（11 關起）：青色箭頭地板，碰到沿箭頭方向爆沖，可利用沖過地洞或特殊地形。<br>
-    🌀 <b>跳躍地板</b>（14 關起）：紫色彈簧地板，踩到沿箭頭彈跳飛越陷阱洞。速度越快跳越遠，衝太快會跳過頭撞牆、進洞甚至彈出場外；中速踩最穩。<br>
+    🌀 <b>跳躍捷徑</b>（14 關起）：紫色彈簧是<b>選擇</b>不是必經。雙排通道主排是捷徑：中速踩彈簧跳過前洞、落在紫圈落點（太慢跳不夠掉前洞、太快跳過頭掉後洞），落地後切副排繞過後洞或高速沖過去；副排是安全慢路，出口側有方塊橫越巡邏、抓時機通過，慢但穩。標準時間以安全路為基準，走捷徑可拚三星。<br>
     🚧 <b>移動方塊／雙排交叉</b>（21 關起）：鐵塊碰到會反彈。雙排通道有兩個方塊在兩排相向交叉巡邏，在它們交會後的夾縫中換排通過；方塊到端點會停頓，抓時機。<br>
     🧱 <b>無邊界路段</b>（31 關起）：主線沿場邊走、外側沒有牆（紅色虛線警示），繞過洞口時小心別滾出場外；缺口彎同樣減速貼內側。<br>
-    ⭐ <b>計分</b>：基礎分 + 關卡加成 − 時間 − 掉落×150 − 碰撞×5；越快、越少失誤星級越高（最高 3 星）。<br>
+    ⭐ <b>計分</b>：基礎分 + 關卡加成 − 時間 − 掉落×150 − 碰撞×5；越快、越少失誤星級越高（最高 3 星，標準時間以安全路為準，跳躍捷徑是拚三星的風險選擇）。<br>
     🔓 過關解鎖下一關，可回頭重玩刷星級與最佳分數。
   </div>
   <div class="wide"><button id="helpBack">返回選關</button></div>
@@ -151,7 +151,13 @@ function mulberry(seed){return function(){seed|=0;seed=seed+0x6D2B79F5|0;let t=M
    - 缺口彎 gap：無牆缺口在必經轉彎外側，減速貼內側過彎，衝太快滾出場外
    - 組合門 combo：加速沖洞後緊接轉彎，考驗爆沖後控制
    - 爆沖缺口彎 gapboost：加速地板把球沖向缺口彎，必須煞車轉向
-   生成時逐關驗證：封住任一陷阱門格 => 起點到出口無路（陷阱必經）。 */
+   - 跳躍捷徑 jump（v20261219d，Chang 實測回報強制跳躍無意義後改為選擇型）：
+     雙排通道，主排是跳躍捷徑（彈簧地板->前洞->落點->後洞，速度決定跳距：
+     太慢掉前洞、中速落落點、太快掉後洞），副排是安全慢路（方塊守入口抓時機，
+     慢但穩）。跳躍是選項不是唯一解：封住捷徑安全路仍可到出口，
+     星級標準時間以安全路為基準，走捷徑可拚三星。
+   生成時逐關驗證：封住任一必經陷阱門格 => 起點到出口無路（陷阱必經）；
+   封住跳躍捷徑 => 安全路仍有路。 */
 function gatePlan(n){
   if(n<=2)return["hole"];
   if(n<=5)return["hole","hole"];
@@ -217,7 +223,7 @@ function genLevel(n){
       return d;};
     // ---- 候選陷阱門 ----
     const cand={hole:[],combo:[],mover:[],gap:[],gapboost:[],cross:[],jump:[],edge:[]};
-    for(let i=5;i<path.length-4;i++){
+    for(let i=5;i<path.length-5;i++){
       const p=path[i];
       // 洞門/組合門：i-3..i+2 直線，boost 在 i-2，洞在 i，落點 i+1,i+2
       const d=straight(i-3,i+2);
@@ -255,11 +261,25 @@ function genLevel(n){
             a:{x:good[0][0],y:good[0][1]},b:{x:p.x,y:p.y},
             cells:[i-1,i,i+1]});
       }
-      // 跳躍門：直線 i-2..i+2，跳躍地板在 i-1，洞在 i，落點 i+1（中速跳距約2格）
-      if(d){
-        cand.jump.push({type:"jump",i,x:p.x,y:p.y,dx:d.dx,dy:d.dy,
-          pad:{x:path[i-1].x,y:path[i-1].y,dx:d.dx,dy:d.dy},
-          cells:[i-2,i-1,i,i+1,i+2]});
+      // 跳躍捷徑（選擇型）：主線直線 i-2..i+3，平行挖副排安全慢路 i-2..i+3。
+      // 主排：入口 i-2 -> 彈簧 i-1 -> 前洞 i -> 落點 i+1 -> 後洞 i+2 -> 匯合 i+3
+      // 副排：繞過雙洞的安全慢路；方塊在後洞與副排間橫越巡邏守出口側，
+      // 安全路與跳躍落地切副排都要抓它離開副排的時機（守入口會封死 1 格寬通道，不可）。
+      const d6=straight(i-2,i+3);
+      if(d6){
+        const px=d6.dy,py=d6.dx;
+        for(const sgn of [1,-1]){
+          const lane=[];let ok=true;
+          for(let k=i-2;k<=i+3;k++){
+            const lx=path[k].x+px*sgn,ly=path[k].y+py*sgn;
+            if(lx<1||ly<1||lx>=C-1||ly>=R-1||(g[ly][lx]!=="#"&&g[ly][lx]!==".")){ok=false;break;}
+            lane.push({x:lx,y:ly});
+          }
+          if(ok)cand.jump.push({type:"jump",i,x:p.x,y:p.y,dx:d6.dx,dy:d6.dy,lane,
+            pad:{x:path[i-1].x,y:path[i-1].y,dx:d6.dx,dy:d6.dy},
+            land:{x:path[i+1].x,y:path[i+1].y},
+            cells:[i-3,i-2,i-1,i,i+1,i+2,i+3]});
+        }
       }
       // 雙排交叉門：主線直線 i-2..i+2，平行挖一排副道，兩方塊在兩排相向交叉巡邏
       const d5=straight(i-2,i+2);
@@ -347,9 +367,17 @@ function genLevel(n){
         movers.push({x1:gt.a.x+.5,y1:gt.a.y+.5,x2:gt.b.x+.5,y2:gt.b.y+.5,
                      speed,dwell,phase:rnd(),gate:true,gx:gt.x,gy:gt.y});
       }else if(gt.type==="jump"){
-        g[gt.y][gt.x]="H";holes.push({x:gt.x,y:gt.y,gate:true});
+        // 選擇型跳躍捷徑：副排安全慢路 + 主排雙洞夾落點 + 入口守門方塊
+        for(const q of gt.lane)g[q.y][q.x]="L";
+        g[gt.y][gt.x]="H";holes.push({x:gt.x,y:gt.y,gate:true,jump:true});
+        const hole2=path[gt.i+2];
+        g[hole2.y][hole2.x]="H";holes.push({x:hole2.x,y:hole2.y,gate:true,jump:true});
         g[gt.pad.y][gt.pad.x]="J";
-        jumps.push({x:gt.pad.x,y:gt.pad.y,dx:gt.pad.dx,dy:gt.pad.dy,gate:true});
+        jumps.push({x:gt.pad.x,y:gt.pad.y,dx:gt.pad.dx,dy:gt.pad.dy,
+                    land:gt.land,choice:true});
+        const speed=(n<=20?0.65:n<=30?0.8:0.95)+rnd()*0.1;
+        movers.push({x1:hole2.x+.5,y1:hole2.y+.5,x2:gt.lane[4].x+.5,y2:gt.lane[4].y+.5,
+                     speed,dwell:0.55,phase:rnd(),choice:true,gx:hole2.x,gy:hole2.y});
       }else if(gt.type==="cross"){
         for(const q of gt.lane)g[q.y][q.x]="L";
         const speed=(n<=30?0.85+rnd()*0.15:n<=40?1.0+rnd()*0.15:1.15+rnd()*0.2);
@@ -373,12 +401,24 @@ function genLevel(n){
       if(g[y][x]!=="."||pathIdx.has(x+","+y))continue;
       if(Math.abs(x-start.x)+Math.abs(y-start.y)<5)continue;
       if(Math.abs(x-goal.x)+Math.abs(y-goal.y)<3)continue;
+      if(jumps.some(j=>Math.abs(x-j.land.x)+Math.abs(y-j.land.y)<=1||
+                        Math.abs(x-j.x)+Math.abs(y-j.y)<=1))continue;
       g[y][x]="H";holes.push({x,y});
     }
+    // 驗證：陷阱格未被後續副道挖掘覆蓋
+    if(holes.some(h=>g[h.y][h.x]!=="H")||boosts.some(b=>g[b.y][b.x]!=="B")||
+       jumps.some(j=>g[j.y][j.x]!=="J")||gaps.some(q=>g[q.y][q.x]!=="G"))continue;
     // 驗證：封住任一陷阱門格 => 無路（陷阱必經）；不封 => 有路
     if(!bfsPath(null))continue;
     let mandatory=true;
     for(const gt of gates){
+      if(gt.type==="jump"){
+        // 跳躍是選項不是唯一解：封住捷徑（彈簧+前洞）安全路仍須有路；
+        // 封住副排安全路，主排（格子層面）仍須有路
+        if(!bfsPath([gt.pad,{x:gt.x,y:gt.y}])){mandatory=false;break;}
+        if(!bfsPath([gt.lane[2]])){mandatory=false;break;}
+        continue;
+      }
       let block=[{x:gt.x,y:gt.y}];
       if(gt.type==="cross")block.push(gt.lane[3]);
       if(gt.type==="edge")block.push(gt.strip[2]);
@@ -386,7 +426,7 @@ function genLevel(n){
     }
     if(!mandatory)continue;
     return {n,cols:C,rows:R,grid:g.map(r=>r.join("")),start,goal,holes,gaps,movers,boosts,jumps,
-            gates:gates.map(gt=>({type:gt.type,x:gt.x,y:gt.y,i:gt.i})),
+            gates:gates.map(gt=>({type:gt.type,x:gt.x,y:gt.y,i:gt.i,choice:gt.type==="jump"})),
             path,pathLen:path.length-1,spec:sp};
   }
   throw new Error("genLevel failed "+n);
@@ -449,17 +489,19 @@ function loadLevel(n){
   moverState=level.movers.map(m=>({...m,t:m.phase,dir:1,x:m.x1,y:m.y1,wait:0,cool:0}));boostCool={};jumpCool={};jumpState=null;
   resetRun();
   $("title").textContent="第 "+n+" 關";
-  $("hudLevel").textContent="第 "+n+" 關"+(n<=10?" · 洞門教學":n<=20?" · 洞門＋跳躍":n<=30?" · 雙排交叉方塊":n<=40?" · 無邊界路段":" · 連續陷阱門")+" · 陷阱門×"+level.gates.length;
+  const mandGates=level.gates.filter(gt=>!gt.choice).length;
+  const shortcuts=level.gates.filter(gt=>gt.choice).length;
+  $("hudLevel").textContent="第 "+n+" 關"+(n<=10?" · 洞門教學":n<=20?" · 洞門＋跳躍捷徑":n<=30?" · 雙排交叉方塊":n<=40?" · 無邊界路段":" · 連續陷阱門")+" · 陷阱門×"+mandGates+(shortcuts?" · 跳躍捷徑×"+shortcuts:"");
   const b=save.best[n];
   $("hudBest").textContent=b?("最佳 "+b.score+" 分 / "+b.time.toFixed(1)+" 秒"):"最佳：—";
   $("hudTotal").textContent="總分 "+totalScore();
   $("msg").textContent = n===1 ? "教學：主線上有洞門，踩青色加速地板爆沖沖過陷阱洞！"
     : n===11 ? "洞門變多了：踩加速地板沖洞，落點後立刻控制方向"
-    : n===14 ? "跳躍地板登場：紫色彈簧中速踩，彈跳飛越陷阱洞；衝太快會跳過頭！"
+    : n===14 ? "跳躍捷徑登場：紫色彈簧是選擇——中速踩抄近路（太慢掉前洞、太快掉後洞），或走旁邊副道安全慢路"
     : n===21 ? "雙排交叉方塊：兩排各一顆方塊相向巡邏，在交會後的夾縫換排通過"
     : n===31 ? "無邊界路段：主線沿場邊走、外側沒牆，繞洞時小心別滾出場外"
     : n===41 ? "連續陷阱門：主線連過多個陷阱，穩住節奏"
-    : "陷阱門×"+level.gates.length+" 都在必經主線上，逐一突破到出口";
+    : "陷阱門都在必經主線上，逐一突破到出口"+(shortcuts?"；跳躍捷徑可抄近路拚星級":"");
   resize();
 }
 function resetRun(){
@@ -554,9 +596,14 @@ function draw(now){
   ctx.save();ctx.strokeStyle="rgba(255,90,90,.9)";ctx.lineWidth=2.5;ctx.setLineDash([5,4]);
   for(const gp of level.gaps)ctx.strokeRect(gp.x*c+2,gp.y*c+2,c-4,c-4);
   ctx.restore();
-  // 陷阱門標示（橘色虛線框：必經主線上的陷阱）
+  // 陷阱門標示（橘色虛線框：必經主線上的陷阱；跳躍捷徑是選項，不標橘框）
   ctx.save();ctx.strokeStyle="rgba(255,150,50,.85)";ctx.lineWidth=2;ctx.setLineDash([4,3]);
-  for(const gt of (level.gates||[]))ctx.strokeRect(gt.x*c+1.5,gt.y*c+1.5,c-3,c-3);
+  for(const gt of (level.gates||[]))if(!gt.choice)ctx.strokeRect(gt.x*c+1.5,gt.y*c+1.5,c-3,c-3);
+  ctx.restore();
+  // 跳躍落點標示（紫色虛線圈：中速踩彈簧會落在這裡）
+  ctx.save();ctx.strokeStyle="rgba(220,140,255,.9)";ctx.lineWidth=2;ctx.setLineDash([4,3]);
+  for(const j of (level.jumps||[]))if(j.land){
+    ctx.beginPath();ctx.arc((j.land.x+.5)*c,(j.land.y+.5)*c,c*0.36,0,Math.PI*2);ctx.stroke();}
   ctx.restore();
   // 牆（立體）
   for(let y=0;y<Rr;y++)for(let x=0;x<C;x++){
@@ -738,10 +785,11 @@ function loop(now){
         jumpState=null; // 落地方向先存好再清狀態（b版當機根源：清完又讀 jumpState.dx0）
         if(cell==="#"||cell==="H"||cell==="G"||cell==="X"){
           invuln=0;startFall(cell==="H"?"hole":"out");
-          $("msg").textContent=cell==="#"?"💥 跳過頭撞牆摔落！重生 +3 秒":"💨 跳太遠摔出場外！重生 +3 秒";
+          $("msg").textContent=cell==="H"?"🕳 跳進洞了！速度控制在中速，或走副排安全路 +3 秒"
+            :cell==="#"?"💥 跳過頭撞牆摔落！重生 +3 秒":"💨 跳太遠摔出場外！重生 +3 秒";
         }else{
           vel.x=ldx*spd;vel.y=ldy*spd;
-          sfx.hit(1.5);buzz(30);$("msg").textContent="🌀 落地！穩住方向";
+          sfx.hit(1.5);buzz(30);$("msg").textContent="🌀 落地！切到副排繞過後洞，或高速沖過去";
         }
       }
     }else{
@@ -762,18 +810,21 @@ function loop(now){
           sfx.boost();buzz(40);$("msg").textContent="⚡ 加速爆沖！";
         }
       });
-      // 跳躍地板：中速跳距約2格飛越洞；衝太快跳太遠可能過頭失敗
+      // 跳躍捷徑（選擇型）：速度決定跳距，落點在前後兩洞之間。
+      // dist=1.32+速度*0.18：速度<1 跳不夠掉前洞，1.5~6 中速落落點，
+      // 速度>6.5 跳過頭掉後洞。起跳點吸附彈簧中心，跳距只由速度決定、可預判。
       (level.jumps||[]).forEach((j,i)=>{
         jumpCool[i]=Math.max(0,(jumpCool[i]||0)-dt);
-        if(!jumpState&&falling===0&&jumpCool[i]<=0&&Math.hypot(ball.x-(j.x+.5),ball.y-(j.y+.5))<0.40){
+        if(!jumpState&&falling===0&&jumpCool[i]<=0&&Math.hypot(ball.x-(j.x+.5),ball.y-(j.y+.5))<0.34){
           jumpCool[i]=1.2;
           const inSpd=Math.min(12,Math.hypot(vel.x,vel.y)||0);
-          const dist=Math.min(3.6,1.9+Math.max(0,inSpd-2)*0.22); // 中速(含慢速)跳距約1.9格落點安全，速度>5明顯過頭
-          jumpState={t:0,age:0,dur:0.42+dist*0.07,fx:ball.x,fy:ball.y,
+          const dist=Math.min(3.4,1.32+inSpd*0.18);
+          jumpState={t:0,age:0,dur:0.42+dist*0.07,fx:j.x+.5,fy:j.y+.5,
             dx:j.dx,dy:j.dy,dx0:j.dx,dy0:j.dy,dist,
-            landSpeed:Math.max(2.0,Math.min(4.5,inSpd*0.55))};
+            landSpeed:Math.max(2.0,Math.min(4.2,inSpd*0.55))};
+          ball.x=j.x+.5;ball.y=j.y+.5;
           sfx.jump();buzz(50);
-          $("msg").textContent=inSpd>7?"🌀 衝太快，跳太遠了！":"🌀 彈跳飛越！";
+          $("msg").textContent=inSpd<1.2?"🌀 太慢了，跳不夠…":inSpd>6?"🌀 衝太快，跳過頭了！":"🌀 跳躍捷徑！";
         }
       });
       // 路障碰撞（圓 vs 圓反彈；f版加冷卻與上限，防夾在牆邊每幀重複彈跳卡死）
@@ -887,7 +938,7 @@ window.addEventListener("keydown",e=>{keys[e.key]=true;if(e.key.startsWith("Arro
 window.addEventListener("keyup",e=>{keys[e.key]=false;});
 
 /* ============ 選關 / 排行榜 ============ */
-const SECTIONS=[[1,10,"第一章 · 洞門教學"],[11,20,"第二章 · 洞門＋跳躍地板"],[21,30,"第三章 · 雙排交叉方塊"],
+const SECTIONS=[[1,10,"第一章 · 洞門教學"],[11,20,"第二章 · 洞門＋跳躍捷徑"],[21,30,"第三章 · 雙排交叉方塊"],
                 [31,40,"第四章 · 無邊界路段"],[41,50,"第五章 · 連續陷阱門"]];
 function buildMenu(){
   const host=$("menuSects");host.innerHTML="";
@@ -900,7 +951,7 @@ function buildMenu(){
       const best=save.best[n],locked=n>save.unlocked;
       btn.className="lv"+(locked?" locked":"")+(level&&n===level.n?" cur":"");
       btn.innerHTML=(best?'<span class="ck">✓</span>':"")+(locked?"🔒":n)+
-        "<small>"+(best?"★".repeat(best.stars||1):"門×"+gatePlan(n).length)+"</small>";
+        "<small>"+(best?"★".repeat(best.stars||1):"門×"+gatePlan(n).filter(t=>t!=="jump").length+(gatePlan(n).includes("jump")?"·跳×"+gatePlan(n).filter(t=>t==="jump").length:""))+"</small>";
       btn.disabled=locked;
       btn.addEventListener("click",()=>{
         audio();sfx.click();loadLevel(n);
