@@ -72,13 +72,13 @@ input[type=text]{flex:1;padding:11px;border-radius:10px;border:2px solid #3a4166
   <button id="calBtn" class="secondary">傾斜校正</button>
   <button id="resetBtn" class="secondary">重玩本關</button>
 </div>
-<div id="ver">v20261218f · 50 關 · 進度與排行榜存在你的手機</div>
+<div id="ver">v20261219a · 陷阱門改版：陷阱都在必經主線上 · 進度與排行榜存在你的手機</div>
 
 <!-- 選關 -->
 <div class="overlay show" id="menuOv">
   <h2>傾斜迷宮滾球</h2>
   <div class="sub">傾斜手機控制金屬鐵球滾到出口。過關解鎖下一關，進度、星級與排行榜都存在你的手機裡。<br>
-  1–10 基礎迷宮 · 11–20 陷阱洞 · 21–30 移動路障 · 31–40 無牆路段 · 41–50 混合高難</div>
+  1–10 洞門教學 · 11–20 洞門挑戰 · 21–30 方塊門 · 31–40 缺口彎 · 41–50 連續陷阱門<br>⚠ 改版：陷阱門都在必經主線上，不經過陷阱到不了出口（星級與進度保留，關卡內容已更新）</div>
   <div class="sect" id="menuSects"></div>
   <div class="wide">
     <button id="boardBtn" class="secondary">🏆 排行榜</button>
@@ -142,234 +142,195 @@ input[type=text]{flex:1;padding:11px;border-radius:10px;border:2px solid #3a4166
 /* ============ 關卡生成（確定性種子，BFS 保證可解） ============ */
 //GEN-BEGIN
 function mulberry(seed){return function(){seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;}}
-function levelSpec(n){ // n:1..50
+/* 陷阱門設計（v20261219a，Chang 實測回報陷阱不在主線無挑戰後翻轉原則）：
+   完美迷宮（無迴路）=> 起點到出口主線唯一。陷阱門直接放在主線必經格上，
+   不經過陷阱就到不了出口；但每種門都有明確解法：
+   - 洞門 hole：洞擋通道，前方 2 格有加速地板，踩爆沖高速沖過（或貼邊抵抗吸力繞）
+   - 方塊門 mover：方塊橫越必經通道，兩側死巷凹口停頓，抓時間窗通過
+   - 缺口彎 gap：無牆缺口在必經轉彎外側，減速貼內側過彎，衝太快滾出場外
+   - 組合門 combo：加速沖洞後緊接轉彎，考驗爆沖後控制
+   - 爆沖缺口彎 gapboost：加速地板把球沖向缺口彎，必須煞車轉向
+   生成時逐關驗證：封住任一陷阱門格 => 起點到出口無路（陷阱必經）。 */
+function gatePlan(n){
+  if(n<=2)return["hole"];
+  if(n<=5)return["hole","hole"];
+  if(n<=8)return["hole","hole","hole"];
+  if(n<=10)return["hole","hole","combo"];
+  if(n<=13)return["hole","hole","hole"];
+  if(n<=16)return["hole","combo","hole"];
+  if(n<=20)return["hole","hole","combo","hole"];
+  if(n<=23)return["mover","hole","mover"];
+  if(n<=26)return["mover","combo","mover"];
+  if(n<=30)return["hole","mover","combo","mover"];
+  if(n<=33)return["gap","hole","mover"];
+  if(n<=36)return["gap","combo","gap","mover"];
+  if(n<=40)return["mover","gapboost","hole","gap"];
+  if(n<=43)return["hole","mover","gap","combo"];
+  if(n<=46)return["mover","combo","gapboost","mover","hole"];
+  return["combo","mover","gap","combo","mover"];
+}
+function levelSpec(n){
   const t=(n-1)/49;
-  const cols=9+Math.round(t*6)*1;            // 9..15（奇數步進調整見下）
-  const C=cols%2?cols:cols+1;
-  const rows=11+Math.round(t*10); const R=rows%2?rows:rows+1; // 11..21
-  return {cols:C,rows:R,
-    holes: n<=10?0:Math.min(2+Math.floor((n-11)/4),11),
-    movers:n<=20?0:Math.min(1+Math.floor((n-21)/5),6),
-    gaps:  n<=30?0:Math.min(1+Math.floor((n-31)/5),5),
-    boosts:n<=10?0:Math.min(1+Math.floor((n-11)/6),6),
-    loops: Math.max(0,6-Math.floor(n/8))};   // 早期多捷徑、後期少
+  const cols=11+Math.round(t*4); const C=cols%2?cols:cols+1;      // 11..15
+  const rows=13+Math.round(t*8); const R=rows%2?rows:rows+1;      // 13..21
+  return {cols:C,rows:R,gates:gatePlan(n),
+    extraHoles:n<=10?0:Math.min(1+Math.floor((n-11)/8),5)};
 }
 function genLevel(n){
-  const sp=levelSpec(n), C=sp.cols, R=sp.rows, rnd=mulberry(1000+n*7919);
-  const g=Array.from({length:R},()=>Array(C).fill("#"));
-  // recursive backtracker（奇數格）
-  const stack=[[1,1]]; g[1][1]=".";
-  while(stack.length){
-    const [x,y]=stack[stack.length-1];
-    const dirs=[[2,0],[-2,0],[0,2],[0,-2]].filter(([dx,dy])=>{
-      const nx=x+dx,ny=y+dy;return nx>0&&ny>0&&nx<C-1&&ny<R-1&&g[ny][nx]==="#";});
-    if(!dirs.length){stack.pop();continue;}
-    const [dx,dy]=dirs[Math.floor(rnd()*dirs.length)];
-    g[y+dy/2][x+dx/2]="."; g[y+dy][x+dx]="."; stack.push([x+dx,y+dy]);
-  }
-  // 打通少量牆形成迴路（捷徑）
-  let opened=0,tries=0;
-  while(opened<sp.loops&&tries++<200){
-    const x=1+Math.floor(rnd()*(C-2)),y=1+Math.floor(rnd()*(R-2));
-    if(g[y][x]!=="#")continue;
-    const h=g[y][x-1]==="."&&g[y][x+1]===".",v=g[y-1][x]==="."&&g[y+1][x]===".";
-    if(h^v){g[y][x]=".";opened++;}
-  }
-  const start={x:1,y:1}, goal={x:C-2,y:R-2};
-  g[start.y][start.x]="S"; g[goal.y][goal.x]="E";
-  const passable=(x,y,avoidHoles)=>x>=0&&y>=0&&x<C&&y<R&&g[y][x]!=="#"&&!(avoidHoles&&g[y][x]==="H");
-  function bfs(avoidHoles,from=start,blocked=null){
-    const dist=Array.from({length:R},()=>Array(C).fill(-1));
-    const q=[[from.x,from.y]];dist[from.y][from.x]=0;
-    while(q.length){const [x,y]=q.shift();
-      for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){
-        const nx=x+dx,ny=y+dy;
-        if(blocked&&nx===blocked.x&&ny===blocked.y)continue;
-        if(passable(nx,ny,avoidHoles)&&dist[ny][nx]<0){dist[ny][nx]=dist[y][x]+1;q.push([nx,ny]);}}}
-    return dist;
-  }
-  // 陷阱洞：放在路徑附近的地板，逐顆驗證仍有避洞安全路
-  const holes=[]; tries=0;
-  while(holes.length<sp.holes&&tries++<400){
-    const x=1+Math.floor(rnd()*(C-2)),y=1+Math.floor(rnd()*(R-2));
-    if(g[y][x]!==".")continue;
-    if(Math.abs(x-start.x)+Math.abs(y-start.y)<4)continue;
-    if(Math.abs(x-goal.x)+Math.abs(y-goal.y)<2)continue;
-    g[y][x]="H";
-    if(bfs(true)[goal.y][goal.x]<0){g[y][x]=".";continue;}
-    holes.push({x,y});
-  }
-  // 無牆路段：邊框開缺口（相鄰格為地板），滾出去會掉出場外
-  const gaps=[]; tries=0;
-  while(gaps.length<sp.gaps&&tries++<300){
-    const side=Math.floor(rnd()*4); let x,y,ix,iy;
-    if(side===0){x=1+Math.floor(rnd()*(C-2));y=0;ix=x;iy=1;}
-    else if(side===1){x=1+Math.floor(rnd()*(C-2));y=R-1;ix=x;iy=R-2;}
-    else if(side===2){x=0;y=1+Math.floor(rnd()*(R-2));ix=1;iy=y;}
-    else{x=C-1;y=1+Math.floor(rnd()*(R-2));ix=C-2;iy=y;}
-    if(g[y][x]!=="#"||g[iy][ix]==="#"||g[iy][ix]==="H")continue;
-    // 缺口內側不能是唯一通道（articulation）：暫時封住該格仍須有路
-    {const keep=g[iy][ix];g[iy][ix]="#";const ok=bfs(true)[goal.y][goal.x]>=0;g[iy][ix]=keep;if(!ok)continue;}
-    if(gaps.some(p=>Math.abs(p.x-x)+Math.abs(p.y-y)<4))continue;
-    g[y][x]="G"; gaps.push({x,y});
-  }
-  // 必經通道（articulation）：封住該格就沒有避洞安全路
-  const mandatory=new Set();
-  for(let yy=0;yy<R;yy++)for(let xx=0;xx<C;xx++){
-    if(g[yy][xx]!==".")continue;
-    if(bfs(true,start,{x:xx,y:yy})[goal.y][goal.x]<0)mandatory.add(xx+","+yy);
-  }
-  // 移動路障安全規則（f版，Chang 實測第27關過不了後修正）：
-  // 舊版方塊巡邏的正是唯一必經通道、兩端都是路口，走廊1格寬而球+方塊直徑
-  // 合計超過走廊寬，物理上無法錯身，等於封死通道。故：
-  // 1) 巡邏跨度上限 2 格（3 個格子），端點停頓 0.55 秒留出通過時間窗
-  // 2) 巡邏格一律不得落在必經通道上（模擬驗證：即使中段有躲避凹口，
-  //    1 格寬通道仍會反覆彈跳卡死）；必經路線永遠淨空，方塊只威脅
-  //    支線與捷徑，玩家可選擇繞開或抓時機硬闖
-  // 3) 巡邏格不與洞相鄰（反彈落點不進洞）、不靠近起點/出口門口
-  const movers=[];
-  // 枚舉所有候選巡邏段（跨度1~2、全為地板）洗牌後逐一挑選，保證數量放得下；
-  // 後段只放寬方塊間距/門口距離/洞斜鄰，必經通道淨空永不放寬
-  const candSegs=[];
-  for(let yy=1;yy<R-1;yy++)for(let xx=1;xx<C-1;xx++){
-    if(g[yy][xx]!==".")continue;
-    for(const span of [2,1]){
-      if(xx+span<C-1&&[1,2].slice(0,span).every(i=>g[yy][xx+i]==="."))
-        candSegs.push({x1:xx+.5,y1:yy+.5,x2:xx+span+.5,y2:yy+.5});
-      if(yy+span<R-1&&[1,2].slice(0,span).every(i=>g[yy+i][xx]==="."))
-        candSegs.push({x1:xx+.5,y1:yy+.5,x2:xx+.5,y2:yy+span+.5});
+  const sp=levelSpec(n),C=sp.cols,R=sp.rows;
+  for(let attempt=0;attempt<400;attempt++){
+    const rnd=mulberry(7000+n*7919+attempt*100003);
+    const g=Array.from({length:R},()=>Array(C).fill("#"));
+    const stack=[[1,1]];g[1][1]=".";
+    while(stack.length){
+      const [x,y]=stack[stack.length-1];
+      const dirs=[[2,0],[-2,0],[0,2],[0,-2]].filter(([dx,dy])=>{
+        const nx=x+dx,ny=y+dy;return nx>0&&ny>0&&nx<C-1&&ny<R-1&&g[ny][nx]==="#";});
+      if(!dirs.length){stack.pop();continue;}
+      const [dx,dy]=dirs[Math.floor(rnd()*dirs.length)];
+      g[y+dy/2][x+dx/2]=".";g[y+dy][x+dx]=".";stack.push([x+dx,y+dy]);
     }
-  }
-  for(let i=candSegs.length-1;i>0;i--){const j=Math.floor(rnd()*(i+1));[candSegs[i],candSegs[j]]=[candSegs[j],candSegs[i]];}
-  const segCells=c=>{
-    const cells=[],steps=Math.max(1,Math.round(Math.hypot(c.x2-c.x1,c.y2-c.y1)*2));
-    for(let i=0;i<=steps;i++)
-      cells.push({x:Math.floor(c.x1+(c.x2-c.x1)*i/steps),y:Math.floor(c.y1+(c.y2-c.y1)*i/steps)});
-    return cells;
-  };
-  for(const pass of [0,1,2]){
-    const minSep=pass===0?3:pass===1?2:1.2;
-    const doorDist=pass<2?3:2;
-    for(const cand of candSegs){
-      if(movers.length>=sp.movers)break;
-      const patrol=segCells(cand);
-      if(patrol.some(p=>mandatory.has(p.x+","+p.y)))continue;
-      if(patrol.some(p=>Math.abs(p.x-start.x)+Math.abs(p.y-start.y)<doorDist))continue;
-      if(patrol.some(p=>Math.abs(p.x-goal.x)+Math.abs(p.y-goal.y)<doorDist))continue;
-      if(patrol.some(p=>holes.some(h=>pass<2
-        ?Math.max(Math.abs(p.x-h.x),Math.abs(p.y-h.y))<=1
-        :Math.abs(p.x-h.x)+Math.abs(p.y-h.y)<=1)))continue;
-      if(movers.some(m=>Math.hypot(m.x1-cand.x1,m.y1-cand.y1)<minSep))continue;
-      cand.speed=0.5+rnd()*0.35+Math.max(0,n-30)*0.01;
-      cand.dwell=0.55;
-      cand.phase=rnd(); movers.push(cand);
+    const start={x:1,y:1},goal={x:C-2,y:R-2};
+    g[start.y][start.x]="S";g[goal.y][goal.x]="E";
+    const passable=(x,y)=>x>=0&&y>=0&&x<C&&y<R&&g[y][x]!=="#";
+    function bfsPath(blocked){
+      const prev=new Map(),q=[start],seen=new Set([start.x+","+start.y]);
+      while(q.length){const cur=q.shift();
+        if(cur.x===goal.x&&cur.y===goal.y){
+          const path=[];let c=cur;
+          while(c){path.unshift(c);c=prev.get(c.x+","+c.y);}
+          return path;}
+        for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){
+          const nx=cur.x+dx,ny=cur.y+dy,k=nx+","+ny;
+          if(blocked&&nx===blocked.x&&ny===blocked.y)continue;
+          if(passable(nx,ny)&&!seen.has(k)){seen.add(k);prev.set(k,cur);q.push({x:nx,y:ny});}}}
+      return null;
     }
-    if(movers.length>=sp.movers)break;
-  }
-  // 方塊巡邏格集合（加速地板不得重疊/相鄰、箭頭不得衝向巡邏範圍）
-  const moverCells=new Set(),moverNear=new Set();
-  for(const m of movers){
-    const steps=Math.max(1,Math.round(Math.hypot(m.x2-m.x1,m.y2-m.y1)*2));
-    for(let i=0;i<=steps;i++){
-      const cx=Math.floor(m.x1+(m.x2-m.x1)*i/steps),cy=Math.floor(m.y1+(m.y2-m.y1)*i/steps);
-      moverCells.add(cx+","+cy);
-      for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++)moverNear.add((cx+dx)+","+(cy+dy));
-    }
-  }
-  // 加速地板安全規則（e版，Chang 實測第17關出口門口被彈走後修正）：
-  // 1) 出口與起點周圍 2 格內不放（門口淨空，不擋路、不開局混亂）
-  // 2) 必經通道（封住該格就無避洞安全路）上的加速地板，箭頭必須朝進程方向
-  //    （下一步到出口的 BFS 距離變小，或沖洞後落點更接近出口），不准逆向/橫向彈走玩家
-  // 3) 箭頭射線不准衝向無牆缺口/場外；衝洞只准洞在 3 格內（爆沖速度夠沖過），
-  //    且洞後必須有落點（地板/加速地板/出口），不准洞後直接撞牆反彈回洞
-  // 4) 箭頭前方至少 2 格暢通才放（出口/另一塊加速地板在前方除外）
-  const boosts=[]; tries=0;
-  const dirs4=[[1,0],[-1,0],[0,1],[0,-1]];
-  const distGoal=bfs(true,goal);
-  const mandatoryCache=new Map();
-  const isMandatory=(x,y)=>{
-    const k=x+","+y;
-    if(!mandatoryCache.has(k))
-      mandatoryCache.set(k,bfs(true,start,{x,y})[goal.y][goal.x]<0);
-    return mandatoryCache.get(k);
-  };
-  // 射線檢查：回傳 {ok, holeDist}；holeDist=前方第幾格有洞（0=無洞）
-  const rayCheck=(x,y,dx,dy)=>{
-    let holeDist=0,lastHoleAt=0,safeAfterHole=0,landing=null;
-    for(let i=1;i<=Math.max(C,R);i++){
-      const nx=x+dx*i,ny=y+dy*i;
-      if(nx<0||ny<0||nx>=C||ny>=R)return{ok:false};       // 衝出場外
-      const ch=g[ny][nx];
-      if(ch==="G")return{ok:false};                        // 衝向無牆缺口
-      if(i<=5&&moverCells.has(nx+","+ny))return{ok:false}; // 爆沖不得撞移動方塊巡邏範圍
-      if(ch==="#"){
-        if(i<3)return{ok:false};                           // 撞牆前至少2格暢通
-        if(lastHoleAt&&safeAfterHole===0)return{ok:false}; // 洞後直接撞牆，反彈回洞必掉
-        if(lastHoleAt&&safeAfterHole===1){
-          // 洞後只有1格落點：必須有側邊出口，否則衝進死巷回不來（回程速度不夠沖洞）
-          const sideOpen=[[dy,dx],[-dy,-dx]].some(([px,py])=>{
-            const sx=landing.x+px,sy=landing.y+py;
-            return sx>=0&&sy>=0&&sx<C&&sy<R&&!"#HG".includes(g[sy][sx]);});
-          if(!sideOpen)return{ok:false};
+    const path=bfsPath(null);
+    if(!path||path.length<26)continue;
+    const pathIdx=new Map(path.map((p,i)=>[p.x+","+p.y,i]));
+    const dirAt=i=>({dx:path[i].x-path[i-1].x,dy:path[i].y-path[i-1].y});
+    const straight=(a,b)=>{ // path[a..b] 同方向直線
+      const d=dirAt(a+1);
+      for(let i=a+1;i<=b;i++){const dd=dirAt(i);if(dd.dx!==d.dx||dd.dy!==d.dy)return null;}
+      return d;};
+    // ---- 候選陷阱門 ----
+    const cand={hole:[],combo:[],mover:[],gap:[],gapboost:[]};
+    for(let i=5;i<path.length-4;i++){
+      const p=path[i];
+      // 洞門/組合門：i-3..i+2 直線，boost 在 i-2，洞在 i，落點 i+1,i+2
+      const d=straight(i-3,i+2);
+      if(d){
+        const turnAfter=(i+3<path.length)&&(dirAt(i+3).dx!==d.dx||dirAt(i+3).dy!==d.dy);
+        const c={type:turnAfter?"combo":"hole",i,x:p.x,y:p.y,dx:d.dx,dy:d.dy,
+                 boost:{x:path[i-2].x,y:path[i-2].y,dx:d.dx,dy:d.dy},
+                 cells:[i-3,i-2,i-1,i,i+1,i+2]};
+        cand[c.type].push(c);
+        if(!turnAfter)cand.combo.push({...c,type:"combo",weak:true});
+      }
+      // 方塊門：垂直兩側可做死巷凹口（牆且四鄰除門格外皆牆，或既有死巷地板）
+      const din=dirAt(i),dout=dirAt(i+1);
+      if(din.dx===dout.dx&&din.dy===dout.dy){
+        const px=din.dy,py=din.dx; // 垂直方向
+        const sides=[[p.x+px,p.y+py],[p.x-px,p.y-py]];
+        const okSide=([sx,sy])=>{
+          if(sx<1||sy<1||sx>=C-1||sy>=R-1)return false;
+          const ch=g[sy][sx];
+          if(ch!=="#"&&ch!==".")return false;
+          // 凹口除門格外不得鄰接任何地板（否則形成繞門迴路）
+          for(const [ox,oy] of [[1,0],[-1,0],[0,1],[0,-1]]){
+            const nx=sx+ox,ny=sy+oy;
+            if(nx===p.x&&ny===p.y)continue;
+            if(passable(nx,ny))return false;
+          }
+          return true;};
+        const good=sides.filter(okSide);
+        if(good.length===2)
+          cand.mover.push({type:"mover",i,x:p.x,y:p.y,
+            a:{x:sides[0][0],y:sides[0][1]},b:{x:sides[1][0],y:sides[1][1]},
+            cells:[i-1,i,i+1]});
+        else if(good.length===1) // 單側凹口：方塊在凹口與門格間往返，凹口停頓=時間窗
+          cand.mover.push({type:"mover",i,x:p.x,y:p.y,
+            a:{x:good[0][0],y:good[0][1]},b:{x:p.x,y:p.y},
+            cells:[i-1,i,i+1]});
+      }
+      // 缺口彎：轉彎格貼邊，入彎方向外側是邊框牆
+      if(din.dx!==dout.dx||din.dy!==dout.dy){
+        const gx=p.x+din.dx,gy=p.y+din.dy;
+        if((gx===0||gy===0||gx===C-1||gy===R-1)&&g[gy]&&g[gy][gx]==="#"){
+          // 缺口格除轉彎格外不得鄰接地板
+          let clean=true;
+          for(const [ox,oy] of [[1,0],[-1,0],[0,1],[0,-1]]){
+            const nx=gx+ox,ny=gy+oy;
+            if(nx===p.x&&ny===p.y)continue;
+            if(passable(nx,ny))clean=false;
+          }
+          if(clean){
+            cand.gap.push({type:"gap",i,x:p.x,y:p.y,gap:{x:gx,y:gy},cells:[i-1,i,i+1]});
+            // 爆沖缺口彎：入彎前 4 格直線，boost 在 i-4 指向缺口彎
+            const d2=straight(i-5,i);
+            if(d2&&d2.dx===din.dx&&d2.dy===din.dy)
+              cand.gapboost.push({type:"gapboost",i,x:p.x,y:p.y,gap:{x:gx,y:gy},
+                boost:{x:path[i-4].x,y:path[i-4].y,dx:din.dx,dy:din.dy},
+                cells:[i-5,i-4,i-3,i-2,i-1,i,i+1]});
+          }
         }
-        return{ok:true,holeDist};
       }
-      if(ch==="B"){
-        // 接力下一塊加速地板；但不准兩塊箭頭相對（來回彈、冷卻中衝進洞）
-        const other=boosts.find(b=>b.x===nx&&b.y===ny);
-        if(other&&other.dx===-dx&&other.dy===-dy)return{ok:false};
-        return{ok:true,holeDist};
+    }
+    // ---- 依計畫挑門：沿主線分散、間距足夠、格子不衝突 ----
+    const plan=sp.gates,usedIdx=[],usedCells=new Set(),gates=[];
+    let failed=false;
+    for(let k=0;k<plan.length;k++){
+      const type=plan[k],target=path.length*(k+1)/(plan.length+1);
+      const pool=(cand[type]||[]).filter(c=>
+        usedIdx.every(u=>Math.abs(u-c.i)>=5)&&
+        c.cells.every(ci=>!usedCells.has(ci)));
+      if(!pool.length){failed=true;break;}
+      pool.sort((a,b)=>Math.abs(a.i-target)-Math.abs(b.i-target)+(rnd()-0.5)*4);
+      const pick=pool[0];
+      gates.push(pick);usedIdx.push(pick.i);
+      pick.cells.forEach(ci=>usedCells.add(ci));
+    }
+    if(failed)continue;
+    gates.sort((a,b)=>a.i-b.i);
+    // ---- 落實陷阱門 ----
+    const holes=[],gaps=[],movers=[],boosts=[];
+    for(const gt of gates){
+      if(gt.type==="hole"||gt.type==="combo"){
+        g[gt.y][gt.x]="H";holes.push({x:gt.x,y:gt.y,gate:true});
+        g[gt.boost.y][gt.boost.x]="B";
+        boosts.push({x:gt.boost.x,y:gt.boost.y,dx:gt.boost.dx,dy:gt.boost.dy,gate:true});
+      }else if(gt.type==="mover"){
+        g[gt.a.y][gt.a.x]=".";g[gt.b.y][gt.b.x]="."; // 死巷凹口
+        const speed=(n<=30?0.55+rnd()*0.15:n<=40?0.7+rnd()*0.15:0.85+rnd()*0.2);
+        const dwell=n<=30?0.75:n<=40?0.6:0.45;
+        movers.push({x1:gt.a.x+.5,y1:gt.a.y+.5,x2:gt.b.x+.5,y2:gt.b.y+.5,
+                     speed,dwell,phase:rnd(),gate:true,gx:gt.x,gy:gt.y});
+      }else if(gt.type==="gap"||gt.type==="gapboost"){
+        g[gt.gap.y][gt.gap.x]="G";gaps.push({x:gt.gap.x,y:gt.gap.y,gate:true});
+        if(gt.boost){g[gt.boost.y][gt.boost.x]="B";
+          boosts.push({x:gt.boost.x,y:gt.boost.y,dx:gt.boost.dx,dy:gt.boost.dy,gate:true});}
       }
-      if(ch==="E")return{ok:true,holeDist};                // 衝進出口
-      if(ch==="H"){
-        if(i>3)return{ok:false};                           // 洞太遠，爆沖速度衰減到門檻下會掉
-        if(!holeDist)holeDist=i;
-        lastHoleAt=i;safeAfterHole=0;landing=null;continue;
-      }
-      if(lastHoleAt){safeAfterHole++;if(!landing)landing={x:nx,y:ny};}
     }
-    return{ok:false};
-  };
-  const dirProgress=(x,y,dx,dy)=>{
-    const cur=distGoal[y][x],nx=x+dx,ny=y+dy;
-    if(nx<0||ny<0||nx>=C||ny>=R)return false;
-    if(g[ny][nx]==="H"){ // 沖洞：看洞後落點是否更接近出口
-      const bx=nx+dx,by=ny+dy;
-      if(bx<0||by<0||bx>=C||by>=R)return false;
-      const bd=distGoal[by][bx];
-      return bd>=0&&(cur<0||bd<cur);
+    // 支線壓力洞（非主線、鄰近主線造成吸力壓力；不影響必經性）
+    let tries=0;
+    while(holes.filter(h=>!h.gate).length<sp.extraHoles&&tries++<300){
+      const x=1+Math.floor(rnd()*(C-2)),y=1+Math.floor(rnd()*(R-2));
+      if(g[y][x]!=="."||pathIdx.has(x+","+y))continue;
+      if(Math.abs(x-start.x)+Math.abs(y-start.y)<5)continue;
+      if(Math.abs(x-goal.x)+Math.abs(y-goal.y)<3)continue;
+      g[y][x]="H";holes.push({x,y});
     }
-    const nd=distGoal[ny][nx];
-    return nd>=0&&(cur<0||nd<cur);
-  };
-  while(boosts.length<sp.boosts&&tries++<8000){
-    const x=1+Math.floor(rnd()*(C-2)),y=1+Math.floor(rnd()*(R-2));
-    if(g[y][x]!==".")continue;
-    if(moverNear.has(x+","+y))continue; // 不與移動方塊巡邏重疊/相鄰（爆沖撞方塊彈回必死）
-    if(Math.abs(x-start.x)+Math.abs(y-start.y)<3)continue; // 起點門口淨空
-    if(Math.abs(x-goal.x)+Math.abs(y-goal.y)<3)continue;   // 出口門口淨空
-    const minGap=tries>1500?2:3;
-    if(boosts.some(b=>Math.abs(b.x-x)+Math.abs(b.y-y)<minGap))continue;
-    const mandatory=isMandatory(x,y);
-    // 評分選方向：沖洞(洞在1~2格) > 沖洞(3格) > 朝進程 > 其他安全方向
-    let chosen=null,bestScore=-1;
-    const shuffled=dirs4.slice().sort(()=>rnd()-0.5);
-    for(const [dx,dy] of shuffled){
-      const back=g[y-dy]&&g[y-dy][x-dx];
-      if(!back||back==="#"||back==="G")continue;           // 後方須可接近
-      const rc=rayCheck(x,y,dx,dy);
-      if(!rc.ok)continue;
-      const prog=dirProgress(x,y,dx,dy);
-      if(mandatory&&!prog)continue;                        // 必經通道不准逆向/橫向
-      const score=(rc.holeDist&&rc.holeDist<=2)?4:rc.holeDist?3:prog?2:1;
-      if(score>bestScore){bestScore=score;chosen=[dx,dy];}
-    }
-    if(!chosen)continue;
-    g[y][x]="B"; boosts.push({x,y,dx:chosen[0],dy:chosen[1]});
+    // 驗證：封住任一陷阱門格 => 無路（陷阱必經）；不封 => 有路
+    if(!bfsPath(null))continue;
+    let mandatory=true;
+    for(const gt of gates)if(bfsPath({x:gt.x,y:gt.y})){mandatory=false;break;}
+    if(!mandatory)continue;
+    return {n,cols:C,rows:R,grid:g.map(r=>r.join("")),start,goal,holes,gaps,movers,boosts,
+            gates:gates.map(gt=>({type:gt.type,x:gt.x,y:gt.y,i:gt.i})),
+            path,pathLen:path.length-1,spec:sp};
   }
-  const dist=bfs(true);
-  return {n,cols:C,rows:R,grid:g.map(r=>r.join("")),start,goal,holes,gaps,movers,boosts,
-          pathLen:dist[goal.y][goal.x],spec:sp};
+  throw new Error("genLevel failed "+n);
 }
 //GEN-END
 
@@ -428,15 +389,16 @@ function loadLevel(n){
   moverState=level.movers.map(m=>({...m,t:m.phase,dir:1,x:m.x1,y:m.y1,wait:0,cool:0}));boostCool={};
   resetRun();
   $("title").textContent="第 "+n+" 關";
-  $("hudLevel").textContent="第 "+n+" 關"+(n<=10?" · 基礎":n<=20?" · 陷阱洞":n<=30?" · 移動路障":n<=40?" · 無牆路段":" · 混合高難");
+  $("hudLevel").textContent="第 "+n+" 關"+(n<=10?" · 洞門教學":n<=20?" · 洞門挑戰":n<=30?" · 方塊門":n<=40?" · 缺口彎":" · 連續陷阱門")+" · 陷阱門×"+level.gates.length;
   const b=save.best[n];
   $("hudBest").textContent=b?("最佳 "+b.score+" 分 / "+b.time.toFixed(1)+" 秒"):"最佳：—";
   $("hudTotal").textContent="總分 "+totalScore();
-  $("msg").textContent = n===1 ? "教學：傾斜手機（或拖曳）讓鐵球滾到金色出口，姿勢不順按傾斜校正"
-    : n===11 ? "陷阱洞有吸力！一般滾速沖不過，要踩青色加速地板爆沖，或貼邊反向控制繞過去"
-    : n===21 ? "移動方塊碰到會反彈；它到巡邏端點會停頓，抓時機或躲凹口讓它先過"
-    : n===31 ? "邊緣有無牆缺口，過彎小心別滾出場外！"
-    : "傾斜手機，讓鐵球滾到金色出口";
+  $("msg").textContent = n===1 ? "教學：主線上有洞門，踩青色加速地板爆沖沖過陷阱洞！"
+    : n===11 ? "洞門變多了：踩加速地板沖洞，落點後立刻控制方向"
+    : n===21 ? "方塊門：鐵塊橫越通道，它往凹口移動時抓時機衝過去"
+    : n===31 ? "缺口彎：缺口在轉彎外側，減速貼內側過彎；小心爆沖向缺口的加速地板"
+    : n===41 ? "連續陷阱門：主線連過多個陷阱，穩住節奏"
+    : "陷阱門×"+level.gates.length+" 都在必經主線上，逐一突破到出口";
   resize();
 }
 function resetRun(){
@@ -511,6 +473,10 @@ function draw(now){
   // 無牆缺口警示（紅色虛線邊）
   ctx.save();ctx.strokeStyle="rgba(255,90,90,.9)";ctx.lineWidth=2.5;ctx.setLineDash([5,4]);
   for(const gp of level.gaps)ctx.strokeRect(gp.x*c+2,gp.y*c+2,c-4,c-4);
+  ctx.restore();
+  // 陷阱門標示（橘色虛線框：必經主線上的陷阱）
+  ctx.save();ctx.strokeStyle="rgba(255,150,50,.85)";ctx.lineWidth=2;ctx.setLineDash([4,3]);
+  for(const gt of (level.gates||[]))ctx.strokeRect(gt.x*c+1.5,gt.y*c+1.5,c-3,c-3);
   ctx.restore();
   // 牆（立體）
   for(let y=0;y<Rr;y++)for(let x=0;x<C;x++){
@@ -619,7 +585,7 @@ function respawn(){
 }
 function finishLevel(){
   finished=true;playing=false;sfx.win();buzz([60,40,60]);
-  const par=Math.max(8,level.pathLen*0.85);
+  const par=Math.max(8,level.pathLen*0.62);
   let score=Math.round(1000+level.n*50-elapsed*10-falls*150-hits*5);
   score=Math.max(100,score);
   const stars=(elapsed<=par&&falls===0)?3:(elapsed<=par*1.9&&falls<=2)?2:1;
@@ -789,8 +755,8 @@ window.addEventListener("keydown",e=>{keys[e.key]=true;if(e.key.startsWith("Arro
 window.addEventListener("keyup",e=>{keys[e.key]=false;});
 
 /* ============ 選關 / 排行榜 ============ */
-const SECTIONS=[[1,10,"第一章 · 基礎迷宮"],[11,20,"第二章 · 陷阱洞"],[21,30,"第三章 · 移動路障"],
-                [31,40,"第四章 · 無牆路段"],[41,50,"第五章 · 混合高難"]];
+const SECTIONS=[[1,10,"第一章 · 洞門教學"],[11,20,"第二章 · 洞門挑戰"],[21,30,"第三章 · 方塊門"],
+                [31,40,"第四章 · 缺口彎"],[41,50,"第五章 · 連續陷阱門"]];
 function buildMenu(){
   const host=$("menuSects");host.innerHTML="";
   for(const [a,b,name] of SECTIONS){
@@ -802,7 +768,7 @@ function buildMenu(){
       const best=save.best[n],locked=n>save.unlocked;
       btn.className="lv"+(locked?" locked":"")+(level&&n===level.n?" cur":"");
       btn.innerHTML=(best?'<span class="ck">✓</span>':"")+(locked?"🔒":n)+
-        "<small>"+(best?"★".repeat(best.stars||1):"")+"</small>";
+        "<small>"+(best?"★".repeat(best.stars||1):"門×"+gatePlan(n).length)+"</small>";
       btn.disabled=locked;
       btn.addEventListener("click",()=>{
         audio();sfx.click();loadLevel(n);
