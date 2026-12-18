@@ -72,7 +72,7 @@ input[type=text]{flex:1;padding:11px;border-radius:10px;border:2px solid #3a4166
   <button id="calBtn" class="secondary">傾斜校正</button>
   <button id="resetBtn" class="secondary">重玩本關</button>
 </div>
-<div id="ver">v20261219b · 雙排交叉方塊／跳躍地板／無邊界改版 · 進度與排行榜存在你的手機</div>
+<div id="ver">v20261219c · 跳躍當機修正版 · 進度與排行榜存在你的手機</div>
 
 <!-- 選關 -->
 <div class="overlay show" id="menuOv">
@@ -656,16 +656,17 @@ function inputVector(){
   return{x:ix,y:iy};
 }
 function startFall(kind){
+  jumpState=null;
   if(falling>0||invuln>0)return;
   falling=0.0001;falls++;updateHud();sfx.fall();buzz(120);
   $("msg").textContent=kind==="out"?"💨 滾出場外了！重生 +3 秒":"🕳 掉進陷阱洞！重生 +3 秒";
 }
 function respawn(){
   ball={x:level.start.x+0.5,y:level.start.y+0.5};vel={x:0,y:0};
-  falling=0;invuln=1.2;elapsed+=3;
+  falling=0;invuln=1.2;elapsed+=3;jumpState=null;
 }
 function finishLevel(){
-  finished=true;playing=false;sfx.win();buzz([60,40,60]);
+  finished=true;playing=false;jumpState=null;sfx.win();buzz([60,40,60]);
   const par=Math.max(8,level.pathLen*0.62);
   let score=Math.round(1000+level.n*50-elapsed*10-falls*150-hits*5);
   score=Math.max(100,score);
@@ -695,7 +696,9 @@ function finishLevel(){
 }
 let lastT=performance.now();
 function loop(now){
-  const dt=Math.min((now-lastT)/1000,0.033);lastT=now;
+  requestAnimationFrame(loop); // 先排下一幀，任何錯誤都不凍結畫面
+  try{
+  const dt=Math.min(Math.max((now-lastT)/1000,0),0.033);lastT=now;
   hitCool=Math.max(0,hitCool-dt);invuln=Math.max(0,invuln-dt);
   if(playing&&!paused&&!finished){
     elapsed+=dt;
@@ -717,21 +720,27 @@ function loop(now){
       if(falling>=1)respawn();
     }else if(jumpState){
       // 空中：沿跳躍方向飛，忽略洞/牆/方塊；速度決定跳距，太快跳過頭
-      jumpState.t+=dt/jumpState.dur;
-      const jt=Math.min(1,jumpState.t);
+      jumpState.age=(jumpState.age||0)+dt;
+      const dur=(isFinite(jumpState.dur)&&jumpState.dur>0.05)?jumpState.dur:0.55;
+      jumpState.t+=dt/dur;
+      if(jumpState.age>1.2)jumpState.t=1; // 最長時限強制落地，狀態不卡死
+      const jt=Math.min(1,Math.max(0,jumpState.t));
       ball.x=jumpState.fx+jumpState.dx*jumpState.dist*jt;
       ball.y=jumpState.fy+jumpState.dy*jumpState.dist*jt;
+      if(!isFinite(ball.x)||!isFinite(ball.y)){ball.x=jumpState.fx;ball.y=jumpState.fy;}
+      ball.x=Math.max(-1,Math.min(level.cols+1,ball.x));
+      ball.y=Math.max(-1,Math.min(level.rows+1,ball.y));
       rollAngle+=dt*14;
       if(jumpState.t>=1){
         const lx=Math.floor(ball.x),ly=Math.floor(ball.y);
         const cell=(lx<0||ly<0||lx>=level.cols||ly>=level.rows)?"X":level.grid[ly][lx];
-        const spd=jumpState.landSpeed;
-        jumpState=null;
+        const spd=jumpState.landSpeed,ldx=jumpState.dx0,ldy=jumpState.dy0;
+        jumpState=null; // 落地方向先存好再清狀態（b版當機根源：清完又讀 jumpState.dx0）
         if(cell==="#"||cell==="H"||cell==="G"||cell==="X"){
-          startFall(cell==="H"?"hole":"out");
+          invuln=0;startFall(cell==="H"?"hole":"out");
           $("msg").textContent=cell==="#"?"💥 跳過頭撞牆摔落！重生 +3 秒":"💨 跳太遠摔出場外！重生 +3 秒";
         }else{
-          vel.x=jumpState.dx0*spd;vel.y=jumpState.dy0*spd;
+          vel.x=ldx*spd;vel.y=ldy*spd;
           sfx.hit(1.5);buzz(30);$("msg").textContent="🌀 落地！穩住方向";
         }
       }
@@ -756,11 +765,11 @@ function loop(now){
       // 跳躍地板：中速跳距約2格飛越洞；衝太快跳太遠可能過頭失敗
       (level.jumps||[]).forEach((j,i)=>{
         jumpCool[i]=Math.max(0,(jumpCool[i]||0)-dt);
-        if(jumpCool[i]<=0&&Math.hypot(ball.x-(j.x+.5),ball.y-(j.y+.5))<0.40){
+        if(!jumpState&&falling===0&&jumpCool[i]<=0&&Math.hypot(ball.x-(j.x+.5),ball.y-(j.y+.5))<0.40){
           jumpCool[i]=1.2;
-          const inSpd=Math.hypot(vel.x,vel.y);
+          const inSpd=Math.min(12,Math.hypot(vel.x,vel.y)||0);
           const dist=Math.min(3.6,1.9+Math.max(0,inSpd-2)*0.22); // 中速(含慢速)跳距約1.9格落點安全，速度>5明顯過頭
-          jumpState={t:0,dur:0.42+dist*0.07,fx:ball.x,fy:ball.y,
+          jumpState={t:0,age:0,dur:0.42+dist*0.07,fx:ball.x,fy:ball.y,
             dx:j.dx,dy:j.dy,dx0:j.dx,dy0:j.dy,dist,
             landSpeed:Math.max(2.0,Math.min(4.5,inSpd*0.55))};
           sfx.jump();buzz(50);
@@ -807,7 +816,14 @@ function loop(now){
     }
   }
   draw(now);
-  requestAnimationFrame(loop);
+  }catch(err){
+    // 防呆復原：清跳躍/掉落狀態，座標異常回起點，迴圈繼續跑
+    jumpState=null;falling=0;
+    if(!level||!isFinite(ball.x)||!isFinite(ball.y)||!isFinite(vel.x)||!isFinite(vel.y)){
+      if(level){ball={x:level.start.x+0.5,y:level.start.y+0.5};vel={x:0,y:0};}
+    }
+    try{$("msg").textContent="已自動復原，繼續玩！";}catch(e){}
+  }
 }
 
 /* ============ 控制 ============ */
