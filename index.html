@@ -72,7 +72,7 @@ input[type=text]{flex:1;padding:11px;border-radius:10px;border:2px solid #3a4166
   <button id="calBtn" class="secondary">傾斜校正</button>
   <button id="resetBtn" class="secondary">重玩本關</button>
 </div>
-<div id="ver">v20261218d · 50 關 · 進度與排行榜存在你的手機</div>
+<div id="ver">v20261218e · 50 關 · 進度與排行榜存在你的手機</div>
 
 <!-- 選關 -->
 <div class="overlay show" id="menuOv">
@@ -178,12 +178,13 @@ function genLevel(n){
   const start={x:1,y:1}, goal={x:C-2,y:R-2};
   g[start.y][start.x]="S"; g[goal.y][goal.x]="E";
   const passable=(x,y,avoidHoles)=>x>=0&&y>=0&&x<C&&y<R&&g[y][x]!=="#"&&!(avoidHoles&&g[y][x]==="H");
-  function bfs(avoidHoles){
+  function bfs(avoidHoles,from=start,blocked=null){
     const dist=Array.from({length:R},()=>Array(C).fill(-1));
-    const q=[[start.x,start.y]];dist[start.y][start.x]=0;
+    const q=[[from.x,from.y]];dist[from.y][from.x]=0;
     while(q.length){const [x,y]=q.shift();
       for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){
         const nx=x+dx,ny=y+dy;
+        if(blocked&&nx===blocked.x&&ny===blocked.y)continue;
         if(passable(nx,ny,avoidHoles)&&dist[ny][nx]<0){dist[ny][nx]=dist[y][x]+1;q.push([nx,ny]);}}}
     return dist;
   }
@@ -230,23 +231,91 @@ function genLevel(n){
     cand.speed=0.55+rnd()*0.5+Math.max(0,n-30)*0.012;
     cand.phase=rnd(); movers.push(cand);
   }
-  // 加速地板：箭頭方向前方須可通行（可指向洞以便沖過），後方須可接近
+  // 加速地板安全規則（e版，Chang 實測第17關出口門口被彈走後修正）：
+  // 1) 出口與起點周圍 2 格內不放（門口淨空，不擋路、不開局混亂）
+  // 2) 必經通道（封住該格就無避洞安全路）上的加速地板，箭頭必須朝進程方向
+  //    （下一步到出口的 BFS 距離變小，或沖洞後落點更接近出口），不准逆向/橫向彈走玩家
+  // 3) 箭頭射線不准衝向無牆缺口/場外；衝洞只准洞在 3 格內（爆沖速度夠沖過），
+  //    且洞後必須有落點（地板/加速地板/出口），不准洞後直接撞牆反彈回洞
+  // 4) 箭頭前方至少 2 格暢通才放（出口/另一塊加速地板在前方除外）
   const boosts=[]; tries=0;
   const dirs4=[[1,0],[-1,0],[0,1],[0,-1]];
-  while(boosts.length<sp.boosts&&tries++<600){
+  const distGoal=bfs(true,goal);
+  const mandatoryCache=new Map();
+  const isMandatory=(x,y)=>{
+    const k=x+","+y;
+    if(!mandatoryCache.has(k))
+      mandatoryCache.set(k,bfs(true,start,{x,y})[goal.y][goal.x]<0);
+    return mandatoryCache.get(k);
+  };
+  // 射線檢查：回傳 {ok, holeDist}；holeDist=前方第幾格有洞（0=無洞）
+  const rayCheck=(x,y,dx,dy)=>{
+    let holeDist=0,lastHoleAt=0,safeAfterHole=0,landing=null;
+    for(let i=1;i<=Math.max(C,R);i++){
+      const nx=x+dx*i,ny=y+dy*i;
+      if(nx<0||ny<0||nx>=C||ny>=R)return{ok:false};       // 衝出場外
+      const ch=g[ny][nx];
+      if(ch==="G")return{ok:false};                        // 衝向無牆缺口
+      if(ch==="#"){
+        if(i<3)return{ok:false};                           // 撞牆前至少2格暢通
+        if(lastHoleAt&&safeAfterHole===0)return{ok:false}; // 洞後直接撞牆，反彈回洞必掉
+        if(lastHoleAt&&safeAfterHole===1){
+          // 洞後只有1格落點：必須有側邊出口，否則衝進死巷回不來（回程速度不夠沖洞）
+          const sideOpen=[[dy,dx],[-dy,-dx]].some(([px,py])=>{
+            const sx=landing.x+px,sy=landing.y+py;
+            return sx>=0&&sy>=0&&sx<C&&sy<R&&!"#HG".includes(g[sy][sx]);});
+          if(!sideOpen)return{ok:false};
+        }
+        return{ok:true,holeDist};
+      }
+      if(ch==="B"){
+        // 接力下一塊加速地板；但不准兩塊箭頭相對（來回彈、冷卻中衝進洞）
+        const other=boosts.find(b=>b.x===nx&&b.y===ny);
+        if(other&&other.dx===-dx&&other.dy===-dy)return{ok:false};
+        return{ok:true,holeDist};
+      }
+      if(ch==="E")return{ok:true,holeDist};                // 衝進出口
+      if(ch==="H"){
+        if(i>3)return{ok:false};                           // 洞太遠，爆沖速度衰減到門檻下會掉
+        if(!holeDist)holeDist=i;
+        lastHoleAt=i;safeAfterHole=0;landing=null;continue;
+      }
+      if(lastHoleAt){safeAfterHole++;if(!landing)landing={x:nx,y:ny};}
+    }
+    return{ok:false};
+  };
+  const dirProgress=(x,y,dx,dy)=>{
+    const cur=distGoal[y][x],nx=x+dx,ny=y+dy;
+    if(nx<0||ny<0||nx>=C||ny>=R)return false;
+    if(g[ny][nx]==="H"){ // 沖洞：看洞後落點是否更接近出口
+      const bx=nx+dx,by=ny+dy;
+      if(bx<0||by<0||bx>=C||by>=R)return false;
+      const bd=distGoal[by][bx];
+      return bd>=0&&(cur<0||bd<cur);
+    }
+    const nd=distGoal[ny][nx];
+    return nd>=0&&(cur<0||nd<cur);
+  };
+  while(boosts.length<sp.boosts&&tries++<3000){
     const x=1+Math.floor(rnd()*(C-2)),y=1+Math.floor(rnd()*(R-2));
     if(g[y][x]!==".")continue;
-    if(Math.abs(x-start.x)+Math.abs(y-start.y)<3)continue;
-    if(boosts.some(b=>Math.abs(b.x-x)+Math.abs(b.y-y)<3))continue;
-    // 優先選前方 1~2 格有洞的方向（沖洞用），否則任一前方暢通方向
-    let chosen=null;
+    if(Math.abs(x-start.x)+Math.abs(y-start.y)<3)continue; // 起點門口淨空
+    if(Math.abs(x-goal.x)+Math.abs(y-goal.y)<3)continue;   // 出口門口淨空
+    const minGap=tries>1500?2:3;
+    if(boosts.some(b=>Math.abs(b.x-x)+Math.abs(b.y-y)<minGap))continue;
+    const mandatory=isMandatory(x,y);
+    // 評分選方向：沖洞(洞在1~2格) > 沖洞(3格) > 朝進程 > 其他安全方向
+    let chosen=null,bestScore=-1;
     const shuffled=dirs4.slice().sort(()=>rnd()-0.5);
     for(const [dx,dy] of shuffled){
-      const f1=g[y+dy]&&g[y+dy][x+dx], f2=g[y+2*dy]&&g[y+2*dy][x+2*dx];
       const back=g[y-dy]&&g[y-dy][x-dx];
-      if(!f1||f1==="#"||!back||back==="#")continue;
-      if(f1==="H"||f2==="H"){chosen=[dx,dy];break;}
-      if(!chosen&&f2&&f2!=="#")chosen=[dx,dy];
+      if(!back||back==="#"||back==="G")continue;           // 後方須可接近
+      const rc=rayCheck(x,y,dx,dy);
+      if(!rc.ok)continue;
+      const prog=dirProgress(x,y,dx,dy);
+      if(mandatory&&!prog)continue;                        // 必經通道不准逆向/橫向
+      const score=(rc.holeDist&&rc.holeDist<=2)?4:rc.holeDist?3:prog?2:1;
+      if(score>bestScore){bestScore=score;chosen=[dx,dy];}
     }
     if(!chosen)continue;
     g[y][x]="B"; boosts.push({x,y,dx:chosen[0],dy:chosen[1]});
