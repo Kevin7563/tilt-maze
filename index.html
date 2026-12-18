@@ -72,7 +72,7 @@ input[type=text]{flex:1;padding:11px;border-radius:10px;border:2px solid #3a4166
   <button id="calBtn" class="secondary">傾斜校正</button>
   <button id="resetBtn" class="secondary">重玩本關</button>
 </div>
-<div id="ver">v20261218e · 50 關 · 進度與排行榜存在你的手機</div>
+<div id="ver">v20261218f · 50 關 · 進度與排行榜存在你的手機</div>
 
 <!-- 選關 -->
 <div class="overlay show" id="menuOv">
@@ -111,7 +111,7 @@ input[type=text]{flex:1;padding:11px;border-radius:10px;border:2px solid #3a4166
     🎯 <b>目標</b>：滾到金色發光出口。姿勢不順按「傾斜校正」，以目前握法當水平。<br>
     🕳 <b>陷阱洞</b>（11 關起）：洞口有吸力，慢速靠近會被拉向洞心掉落重生 +3 秒；<b>要高速才能沖過</b>（一般滾速不夠，靠加速地板或長直線全力傾斜），貼邊繞也要反向控制抵抗吸力。<br>
     ⚡ <b>加速地板</b>（11 關起）：青色箭頭地板，碰到沿箭頭方向爆沖，可利用沖過地洞或特殊地形。<br>
-    🚧 <b>移動方塊</b>（21 關起）：來回移動的鐵塊，碰到會被強力反彈，小心被彈進洞！<br>
+    🚧 <b>移動方塊</b>（21 關起）：來回移動的鐵塊，碰到會被反彈；方塊到巡邏端點會停頓一下，抓準時機或躲進旁邊的凹口讓它先過。<br>
     🧱 <b>無牆路段</b>（31 關起）：邊緣有缺口，滾出場外同樣重生扣分，小心過彎！<br>
     ⭐ <b>計分</b>：基礎分 + 關卡加成 − 時間 − 掉落×150 − 碰撞×5；越快、越少失誤星級越高（最高 3 星）。<br>
     🔓 過關解鎖下一關，可回頭重玩刷星級與最佳分數。
@@ -213,23 +213,68 @@ function genLevel(n){
     if(gaps.some(p=>Math.abs(p.x-x)+Math.abs(p.y-y)<4))continue;
     g[y][x]="G"; gaps.push({x,y});
   }
-  // 移動路障：在直線走廊段來回巡邏
-  const movers=[]; tries=0;
-  while(movers.length<sp.movers&&tries++<400){
-    const horiz=rnd()<0.5;
-    const x=1+Math.floor(rnd()*(C-2)),y=1+Math.floor(rnd()*(R-2));
-    if(g[y][x]!==".")continue;
-    let a=horiz?x:y; const lim=horiz?C:R;
-    const cellAt=i=>horiz?g[y][i]:g[i][x];
-    let lo=a,hi=a;
-    while(lo-1>0&&cellAt(lo-1)===".")lo--;
-    while(hi+1<lim-1&&cellAt(hi+1)===".")hi++;
-    if(hi-lo<2)continue;
-    if(hi-lo>3){const mid=Math.floor((lo+hi)/2);lo=mid-1;hi=mid+2;} // 巡邏不封死整條走廊
-    const cand=horiz?{x1:lo+.5,y1:y+.5,x2:hi+.5,y2:y+.5}:{x1:x+.5,y1:lo+.5,x2:x+.5,y2:hi+.5};
-    if(movers.some(m=>Math.hypot(m.x1-cand.x1,m.y1-cand.y1)<3))continue;
-    cand.speed=0.55+rnd()*0.5+Math.max(0,n-30)*0.012;
-    cand.phase=rnd(); movers.push(cand);
+  // 必經通道（articulation）：封住該格就沒有避洞安全路
+  const mandatory=new Set();
+  for(let yy=0;yy<R;yy++)for(let xx=0;xx<C;xx++){
+    if(g[yy][xx]!==".")continue;
+    if(bfs(true,start,{x:xx,y:yy})[goal.y][goal.x]<0)mandatory.add(xx+","+yy);
+  }
+  // 移動路障安全規則（f版，Chang 實測第27關過不了後修正）：
+  // 舊版方塊巡邏的正是唯一必經通道、兩端都是路口，走廊1格寬而球+方塊直徑
+  // 合計超過走廊寬，物理上無法錯身，等於封死通道。故：
+  // 1) 巡邏跨度上限 2 格（3 個格子），端點停頓 0.55 秒留出通過時間窗
+  // 2) 巡邏格一律不得落在必經通道上（模擬驗證：即使中段有躲避凹口，
+  //    1 格寬通道仍會反覆彈跳卡死）；必經路線永遠淨空，方塊只威脅
+  //    支線與捷徑，玩家可選擇繞開或抓時機硬闖
+  // 3) 巡邏格不與洞相鄰（反彈落點不進洞）、不靠近起點/出口門口
+  const movers=[];
+  // 枚舉所有候選巡邏段（跨度1~2、全為地板）洗牌後逐一挑選，保證數量放得下；
+  // 後段只放寬方塊間距/門口距離/洞斜鄰，必經通道淨空永不放寬
+  const candSegs=[];
+  for(let yy=1;yy<R-1;yy++)for(let xx=1;xx<C-1;xx++){
+    if(g[yy][xx]!==".")continue;
+    for(const span of [2,1]){
+      if(xx+span<C-1&&[1,2].slice(0,span).every(i=>g[yy][xx+i]==="."))
+        candSegs.push({x1:xx+.5,y1:yy+.5,x2:xx+span+.5,y2:yy+.5});
+      if(yy+span<R-1&&[1,2].slice(0,span).every(i=>g[yy+i][xx]==="."))
+        candSegs.push({x1:xx+.5,y1:yy+.5,x2:xx+.5,y2:yy+span+.5});
+    }
+  }
+  for(let i=candSegs.length-1;i>0;i--){const j=Math.floor(rnd()*(i+1));[candSegs[i],candSegs[j]]=[candSegs[j],candSegs[i]];}
+  const segCells=c=>{
+    const cells=[],steps=Math.max(1,Math.round(Math.hypot(c.x2-c.x1,c.y2-c.y1)*2));
+    for(let i=0;i<=steps;i++)
+      cells.push({x:Math.floor(c.x1+(c.x2-c.x1)*i/steps),y:Math.floor(c.y1+(c.y2-c.y1)*i/steps)});
+    return cells;
+  };
+  for(const pass of [0,1,2]){
+    const minSep=pass===0?3:pass===1?2:1.2;
+    const doorDist=pass<2?3:2;
+    for(const cand of candSegs){
+      if(movers.length>=sp.movers)break;
+      const patrol=segCells(cand);
+      if(patrol.some(p=>mandatory.has(p.x+","+p.y)))continue;
+      if(patrol.some(p=>Math.abs(p.x-start.x)+Math.abs(p.y-start.y)<doorDist))continue;
+      if(patrol.some(p=>Math.abs(p.x-goal.x)+Math.abs(p.y-goal.y)<doorDist))continue;
+      if(patrol.some(p=>holes.some(h=>pass<2
+        ?Math.max(Math.abs(p.x-h.x),Math.abs(p.y-h.y))<=1
+        :Math.abs(p.x-h.x)+Math.abs(p.y-h.y)<=1)))continue;
+      if(movers.some(m=>Math.hypot(m.x1-cand.x1,m.y1-cand.y1)<minSep))continue;
+      cand.speed=0.5+rnd()*0.35+Math.max(0,n-30)*0.01;
+      cand.dwell=0.55;
+      cand.phase=rnd(); movers.push(cand);
+    }
+    if(movers.length>=sp.movers)break;
+  }
+  // 方塊巡邏格集合（加速地板不得重疊/相鄰、箭頭不得衝向巡邏範圍）
+  const moverCells=new Set(),moverNear=new Set();
+  for(const m of movers){
+    const steps=Math.max(1,Math.round(Math.hypot(m.x2-m.x1,m.y2-m.y1)*2));
+    for(let i=0;i<=steps;i++){
+      const cx=Math.floor(m.x1+(m.x2-m.x1)*i/steps),cy=Math.floor(m.y1+(m.y2-m.y1)*i/steps);
+      moverCells.add(cx+","+cy);
+      for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++)moverNear.add((cx+dx)+","+(cy+dy));
+    }
   }
   // 加速地板安全規則（e版，Chang 實測第17關出口門口被彈走後修正）：
   // 1) 出口與起點周圍 2 格內不放（門口淨空，不擋路、不開局混亂）
@@ -256,6 +301,7 @@ function genLevel(n){
       if(nx<0||ny<0||nx>=C||ny>=R)return{ok:false};       // 衝出場外
       const ch=g[ny][nx];
       if(ch==="G")return{ok:false};                        // 衝向無牆缺口
+      if(i<=5&&moverCells.has(nx+","+ny))return{ok:false}; // 爆沖不得撞移動方塊巡邏範圍
       if(ch==="#"){
         if(i<3)return{ok:false};                           // 撞牆前至少2格暢通
         if(lastHoleAt&&safeAfterHole===0)return{ok:false}; // 洞後直接撞牆，反彈回洞必掉
@@ -296,9 +342,10 @@ function genLevel(n){
     const nd=distGoal[ny][nx];
     return nd>=0&&(cur<0||nd<cur);
   };
-  while(boosts.length<sp.boosts&&tries++<3000){
+  while(boosts.length<sp.boosts&&tries++<8000){
     const x=1+Math.floor(rnd()*(C-2)),y=1+Math.floor(rnd()*(R-2));
     if(g[y][x]!==".")continue;
+    if(moverNear.has(x+","+y))continue; // 不與移動方塊巡邏重疊/相鄰（爆沖撞方塊彈回必死）
     if(Math.abs(x-start.x)+Math.abs(y-start.y)<3)continue; // 起點門口淨空
     if(Math.abs(x-goal.x)+Math.abs(y-goal.y)<3)continue;   // 出口門口淨空
     const minGap=tries>1500?2:3;
@@ -378,7 +425,7 @@ let cellPx=30,moverState=[],boostCool={};
 
 function loadLevel(n){
   level=genLevel(n);
-  moverState=level.movers.map(m=>({...m,t:m.phase,dir:1,x:m.x1,y:m.y1}));boostCool={};
+  moverState=level.movers.map(m=>({...m,t:m.phase,dir:1,x:m.x1,y:m.y1,wait:0,cool:0}));boostCool={};
   resetRun();
   $("title").textContent="第 "+n+" 關";
   $("hudLevel").textContent="第 "+n+" 關"+(n<=10?" · 基礎":n<=20?" · 陷阱洞":n<=30?" · 移動路障":n<=40?" · 無牆路段":" · 混合高難");
@@ -387,7 +434,7 @@ function loadLevel(n){
   $("hudTotal").textContent="總分 "+totalScore();
   $("msg").textContent = n===1 ? "教學：傾斜手機（或拖曳）讓鐵球滾到金色出口，姿勢不順按傾斜校正"
     : n===11 ? "陷阱洞有吸力！一般滾速沖不過，要踩青色加速地板爆沖，或貼邊反向控制繞過去"
-    : n===21 ? "移動方塊碰到會強力反彈，抓準時機通過"
+    : n===21 ? "移動方塊碰到會反彈；它到巡邏端點會停頓，抓時機或躲凹口讓它先過"
     : n===31 ? "邊緣有無牆缺口，過彎小心別滾出場外！"
     : "傾斜手機，讓鐵球滾到金色出口";
   resize();
@@ -606,11 +653,16 @@ function loop(now){
   if(playing&&!paused&&!finished){
     elapsed+=dt;
     $("timer").textContent=elapsed.toFixed(1)+" 秒";
-    // 移動路障
+    // 移動路障（端點停頓留出通過時間窗）
     for(const m of moverState){
-      const len=Math.hypot(m.x2-m.x1,m.y2-m.y1)||1;
-      m.t+=m.dir*m.speed*dt/len;
-      if(m.t>1){m.t=1;m.dir=-1;}if(m.t<0){m.t=0;m.dir=1;}
+      m.cool=Math.max(0,(m.cool||0)-dt);
+      if(m.wait>0){m.wait-=dt;}
+      else{
+        const len=Math.hypot(m.x2-m.x1,m.y2-m.y1)||1;
+        m.t+=m.dir*m.speed*dt/len;
+        if(m.t>=1){m.t=1;m.dir=-1;m.wait=m.dwell||0.55;}
+        if(m.t<=0){m.t=0;m.dir=1;m.wait=m.dwell||0.55;}
+      }
       m.x=m.x1+(m.x2-m.x1)*m.t;m.y=m.y1+(m.y2-m.y1)*m.t;
     }
     if(falling>0){
@@ -634,19 +686,23 @@ function loop(now){
           sfx.boost();buzz(40);$("msg").textContent="⚡ 加速爆沖！";
         }
       });
-      // 路障碰撞（圓 vs 圓，強力反彈）
+      // 路障碰撞（圓 vs 圓反彈；f版加冷卻與上限，防夾在牆邊每幀重複彈跳卡死）
       for(const m of moverState){
         const dx=ball.x-m.x,dy=ball.y-m.y,d=Math.hypot(dx,dy),minD=R_BALL+0.36;
         if(d>0.0001&&d<minD){
           const nx=dx/d,ny=dy/d;
-          ball.x=m.x+nx*minD;ball.y=m.y+ny*minD;
-          const vn=vel.x*nx+vel.y*ny;
-          if(vn<0){vel.x-=2.4*vn*nx;vel.y-=2.4*vn*ny;} // 反彈係數 1.4
-          vel.x+=nx*3.2;vel.y+=ny*3.2;               // 額外彈力
-          const os=Math.hypot(vel.x,vel.y);
-          if(os<4.5&&os>0.01){vel.x*=4.5/os;vel.y*=4.5/os;} // 最低彈出速度
-          hits++;updateHud();sfx.bounce();buzz(70);
-          $("msg").textContent="💥 被移動方塊彈開！";
+          ball.x=m.x+nx*minD;ball.y=m.y+ny*minD; // 位置分離永遠做，不穿模
+          if(m.cool<=0){
+            m.cool=0.5; // 冷卻：0.5 秒內不再追加彈力/計碰撞
+            const vn=vel.x*nx+vel.y*ny;
+            if(vn<0){vel.x-=2.2*vn*nx;vel.y-=2.2*vn*ny;} // 反彈係數 1.2
+            vel.x+=nx*2.2;vel.y+=ny*2.2;               // 額外彈力
+            let os=Math.hypot(vel.x,vel.y);
+            if(os<3.8&&os>0.01){vel.x*=3.8/os;vel.y*=3.8/os;os=3.8;} // 最低彈出速度
+            if(os>6.5){vel.x*=6.5/os;vel.y*=6.5/os;}   // 彈出速度上限
+            hits++;updateHud();sfx.bounce();buzz(70);
+            $("msg").textContent="💥 被移動方塊彈開！";
+          }
         }
       }
       // 掉洞（d版調難）：沖洞門檻 5.25，一般滾速不易達到，靠加速地板(9.2)或長直線全力傾斜
